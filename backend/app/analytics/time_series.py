@@ -5,6 +5,7 @@ import numpy as np
 
 from app.analytics.breakdowns import _resolve_tz
 from app.analytics.sessions import to_account_local_time
+from app.core.trade_integrity import sanitize_trade_for_analytics
 from app.models.trade import Trade
 from app.schemas.analytics import CalendarDayStats, DistributionBin, EquityPoint
 
@@ -22,7 +23,10 @@ class TimeSeriesEngine:
             return []
 
         # Sort trades chronologically by close_time
-        sorted_trades = sorted(trades, key=lambda t: t.close_time)
+        sorted_trades = sorted(
+            (sanitize_trade_for_analytics(t) for t in trades),
+            key=lambda t: t.close_time,
+        )
 
         points: list[EquityPoint] = []
         cumulative_pnl = 0.0

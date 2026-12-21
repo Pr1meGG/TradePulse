@@ -1,26 +1,191 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.trade_integrity import (
+    EXIT_RESULTS,
+    PLACEHOLDER_TRADE_FIELDS,
+    is_legacy_custom_journal_placeholder,
+    normalize_strategy,
+    validate_decimal_number,
+)
 from app.schemas.tag import TagResponse
+
+ManualResultValue = Literal["TP", "SL", "TRAILING_SL", "MANUAL_CLOSE", "WIN", "LOSS"]
+ResultFilterValue = Literal["TP", "SL", "TRAILING_SL", "MANUAL_CLOSE", "UNCLASSIFIED"]
+
+
+def _normalize_trade_type(value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip().upper()
+        return cleaned if cleaned else None
+    return value
+
+
+def _normalize_symbol(value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip().upper()
+        return cleaned if cleaned else None
+    return value
 
 
 class ManualTradeCreate(BaseModel):
     account_id: str
-    date: datetime
-    result: Literal["WIN", "LOSS", "TRAILING_SL"]
+    symbol: str | None = Field(default=None, max_length=50)
+    trade_type: Literal["BUY", "SELL"] | None = None
+    quantity: float | None = None
     net_pnl: float
+    strategy: str | None = Field(default=None, max_length=100)
+    result: ManualResultValue
+    # Legacy dated payload fields (kept for backward compatibility)
+    date: datetime | None = None
     logic: str | None = None
-    symbol: str | None = None
+    # Explicit demo exclusion marker (forces is_progress_eligible=False when True)
+    is_demo: bool = False
+
+    @field_validator("symbol", mode="before")
+    @classmethod
+    def validate_symbol(cls, v: object) -> object:
+        return _normalize_symbol(v)
+
+    @field_validator("trade_type", mode="before")
+    @classmethod
+    def validate_trade_type(cls, v: object) -> object:
+        return _normalize_trade_type(v)
+
+    @field_validator("strategy", mode="before")
+    @classmethod
+    def validate_strategy(cls, v: object) -> object:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return normalize_strategy(v)
+        raise ValueError("strategy must be a string")
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def validate_quantity(cls, v: object) -> float | None:
+        if v is None:
+            return None
+        return validate_decimal_number(
+            v, max_decimals=4, field_name="quantity", positive_only=True
+        )
+
+    @field_validator("net_pnl", mode="before")
+    @classmethod
+    def validate_net_pnl(cls, v: object) -> float:
+        return validate_decimal_number(
+            v, max_decimals=2, field_name="net_pnl", positive_only=False
+        )
+
+    @model_validator(mode="after")
+    def validate_contract_mode(self) -> "ManualTradeCreate":
+        is_legacy_dated = self.date is not None and self.result in {"WIN", "LOSS"}
+        is_legacy_trailing_sl = (
+            self.date is not None
+            and self.result == "TRAILING_SL"
+            and self.trade_type is None
+            and self.quantity is None
+            and self.strategy is None
+        )
+        if is_legacy_dated or is_legacy_trailing_sl:
+            return self
+
+        # New six-field manual trade contract
+        missing: list[str] = []
+        if not self.symbol:
+            missing.append("symbol")
+        if self.trade_type is None:
+            missing.append("trade_type")
+        if self.quantity is None:
+            missing.append("quantity")
+        if not self.strategy:
+            missing.append("strategy")
+        if missing:
+            raise ValueError(
+                f"Missing required field(s) for manual trade: {', '.join(missing)}"
+            )
+        if self.result not in EXIT_RESULTS:
+            raise ValueError(
+                "result must be one of TP, SL, TRAILING_SL, MANUAL_CLOSE"
+            )
+        return self
+
+    def is_eligible_six_field_create(self) -> bool:
+        """True only for genuine six-field manual creates (never legacy dated payloads)."""
+        is_legacy_dated = self.date is not None and self.result in {"WIN", "LOSS"}
+        is_legacy_trailing_sl = (
+            self.date is not None
+            and self.result == "TRAILING_SL"
+            and self.trade_type is None
+            and self.quantity is None
+            and self.strategy is None
+        )
+        if is_legacy_dated or is_legacy_trailing_sl:
+            return False
+        return (
+            not self.is_demo
+            and bool(self.symbol)
+            and self.trade_type in {"BUY", "SELL"}
+            and self.quantity is not None
+            and self.quantity > 0
+            and bool(self.strategy)
+            and self.result in EXIT_RESULTS
+        )
 
 
 class TradeUpdate(BaseModel):
     close_time: datetime | None = None
     date: datetime | None = None
-    result: Literal["WIN", "LOSS", "TRAILING_SL"] | None = None
+    result: ManualResultValue | None = None
     net_pnl: float | None = None
-    symbol: str | None = None
+    symbol: str | None = Field(default=None, max_length=50)
+    trade_type: Literal["BUY", "SELL"] | None = None
+    quantity: float | None = None
+    strategy: str | None = Field(default=None, max_length=100)
+    is_demo: bool | None = None
+
+    @field_validator("symbol", mode="before")
+    @classmethod
+    def validate_symbol(cls, v: object) -> object:
+        return _normalize_symbol(v)
+
+    @field_validator("trade_type", mode="before")
+    @classmethod
+    def validate_trade_type(cls, v: object) -> object:
+        return _normalize_trade_type(v)
+
+    @field_validator("strategy", mode="before")
+    @classmethod
+    def validate_strategy(cls, v: object) -> object:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return normalize_strategy(v)
+        raise ValueError("strategy must be a string")
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def validate_quantity(cls, v: object) -> float | None:
+        if v is None:
+            return None
+        return validate_decimal_number(
+            v, max_decimals=4, field_name="quantity", positive_only=True
+        )
+
+    @field_validator("net_pnl", mode="before")
+    @classmethod
+    def validate_net_pnl(cls, v: object) -> float | None:
+        if v is None:
+            return None
+        return validate_decimal_number(
+            v, max_decimals=2, field_name="net_pnl", positive_only=False
+        )
 
 
 class TradeAnnotationUpdate(BaseModel):
@@ -48,6 +213,9 @@ class TradeResponse(BaseModel):
     ticket: str
     source: str = "IMPORT"
     result: str | None = None
+    strategy: str | None = None
+    is_progress_eligible: bool = False
+    is_demo: bool = False
     symbol: str | None = None
     trade_type: str | None = None  # BUY or SELL
     quantity: float | None = None
@@ -70,8 +238,32 @@ class TradeResponse(BaseModel):
     tags: list[TagResponse] = Field(default_factory=list)
     annotation: TradeAnnotationResponse | None = None
 
+    @field_validator("open_time", "close_time", mode="after")
+    @classmethod
+    def normalize_utc_timestamps(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def strip_legacy_custom_journal_placeholders(self) -> "TradeResponse":
+        if is_legacy_custom_journal_placeholder(
+            symbol=self.symbol,
+            ticket=self.ticket,
+            source=self.source,
+            quantity=self.quantity,
+            open_price=self.open_price,
+            close_price=self.close_price,
+        ):
+            for field in PLACEHOLDER_TRADE_FIELDS:
+                setattr(self, field, None)
+        return self
+
 
 class TradeFilterParams(BaseModel):
+    exclude_demo: bool = False
     account_id: str
     start_date: datetime | None = None
     end_date: datetime | None = None

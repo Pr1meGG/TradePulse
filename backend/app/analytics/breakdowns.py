@@ -7,6 +7,11 @@ from app.analytics.sessions import (
     resolve_account_timezone,
     to_account_local_time,
 )
+from app.core.trade_integrity import (
+    EXIT_RESULTS,
+    normalize_strategy,
+    sanitize_trade_for_analytics,
+)
 from app.models.trade import Trade
 from app.schemas.analytics import BreakdownItem
 
@@ -40,18 +45,27 @@ class BreakdownEngine:
 
         tz = _resolve_tz(account_tz)
         grouped: dict[str, list[Trade]] = defaultdict(list)
+        labels: dict[str, str] = {}
 
-        for t in trades:
+        for raw_trade in trades:
+            t = sanitize_trade_for_analytics(raw_trade)
             key = ""
+            label = ""
             if dimension == "symbol":
                 key = t.symbol.upper() if t.symbol else "UNSPECIFIED"
             elif dimension == "direction":
                 key = t.trade_type.upper() if t.trade_type else "MANUAL"
             elif dimension == "result":
-                if t.result:
-                    key = t.result.upper()
+                res = t.result.strip().upper() if t.result else None
+                key = res if res in EXIT_RESULTS else "UNCLASSIFIED"
+            elif dimension == "strategy":
+                cleaned = normalize_strategy(getattr(t, "strategy", None))
+                if cleaned:
+                    key = cleaned.casefold()
+                    label = labels.get(key, cleaned)
                 else:
-                    key = "WIN" if float(t.net_pnl) > 0 else ("LOSS" if float(t.net_pnl) < 0 else "BREAKEVEN")
+                    key = "UNSPECIFIED"
+                    label = "UNSPECIFIED"
             elif dimension == "day_of_week":
                 # Trading weekday per the account's source timezone (the
                 # broker clock), keeping the calendar engine consistent.
@@ -83,17 +97,21 @@ class BreakdownEngine:
             else:
                 key = t.symbol.upper() if t.symbol else "UNSPECIFIED"
 
+            if not label:
+                label = key
+            labels.setdefault(key, label)
             grouped[key].append(t)
 
         results: list[BreakdownItem] = []
         for key, group_trades in grouped.items():
             pnls = [float(tr.net_pnl) for tr in group_trades]
             kpis = KPICalculator.calculate(pnls)
+            display_label = labels.get(key, key)
 
             results.append(
                 BreakdownItem(
-                    key=key,
-                    label=key,
+                    key=display_label if dimension == "strategy" else key,
+                    label=display_label,
                     total_trades=kpis.total_trades,
                     winning_trades=kpis.winning_trades,
                     losing_trades=kpis.losing_trades,

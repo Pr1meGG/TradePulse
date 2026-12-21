@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +50,13 @@ class Trade(Base):
         String(20), nullable=False, default="IMPORT", server_default="IMPORT", index=True
     )
     result: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    strategy: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    is_progress_eligible: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false(), index=True
+    )
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false(), index=True
+    )
     symbol: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     trade_type: Mapped[str | None] = mapped_column(
         String(10), nullable=True, index=True

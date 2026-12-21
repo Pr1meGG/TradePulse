@@ -91,11 +91,7 @@ class KPICalculator:
         gross_loss = round(abs(sum(losses)), 2)
         net_pnl = round(sum(pnl_series), 2)
 
-        profit_factor = (
-            round(gross_profit / gross_loss, 6)
-            if gross_loss > 0
-            else (round(gross_profit, 2) if gross_profit > 0 else None)
-        )
+        profit_factor = round(gross_profit / gross_loss, 6) if gross_loss > 0 else None
 
         avg_win = round(gross_profit / n_w, 4) if n_w > 0 else 0.0
         avg_loss = round(gross_loss / n_l, 4) if n_l > 0 else 0.0

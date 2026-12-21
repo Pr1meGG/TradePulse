@@ -29,6 +29,9 @@ export interface KPIHUDMetrics {
   current_equity: number | null;
   total_return_percentage: number | null;
   result_breakdown?: Record<string, number>;
+  exit_result_counts?: Record<string, number>;
+  manual_trade_count?: number;
+  strategies?: string[];
   // Aliases for compatibility
   initial_balance?: number | null;
   current_balance?: number | null;
@@ -72,6 +75,17 @@ export interface BreakdownItem {
   profit_factor: number | null;
   avg_trade: number;
 }
+
+export type BreakdownDimension =
+  | 'symbol'
+  | 'direction'
+  | 'day_of_week'
+  | 'session'
+  | 'duration'
+  | 'result'
+  | 'strategy';
+
+export type ExitResultKey = 'TP' | 'SL' | 'TRAILING_SL' | 'MANUAL_CLOSE' | 'UNCLASSIFIED';
 
 export interface DistributionBin {
   bin_min: number;

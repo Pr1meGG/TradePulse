@@ -129,7 +129,7 @@ def test_all_winning_trades_series():
     assert kpis.gross_profit == 75.0
     assert kpis.gross_loss == 0.0
     assert kpis.net_pnl == 75.0
-    assert kpis.profit_factor == 75.0  # Or None if division by zero avoided
+    assert kpis.profit_factor is None  # Undefined when gross_loss is 0.0
     assert kpis.win_loss_ratio is None
     assert kpis.max_win_streak == 4
     assert kpis.max_loss_streak == 0

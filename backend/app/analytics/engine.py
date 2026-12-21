@@ -1,6 +1,7 @@
 from app.analytics.breakdowns import BreakdownEngine
 from app.analytics.kpi import CalculatedKPIs, KPICalculator
 from app.analytics.time_series import TimeSeriesEngine
+from app.core.trade_integrity import EXIT_RESULTS, sanitize_trade_for_analytics
 from app.models.trade import Trade
 from app.schemas.analytics import (
     BreakdownItem,
@@ -21,8 +22,11 @@ class AnalyticsEngine:
         total_capital_added: float = 0.0,
         total_deposits: float = 0.0,
         total_withdrawals: float = 0.0,
+        manual_trade_count: int = 0,
+        strategies: list[str] | None = None,
     ) -> KPIHUDResponse:
-        sorted_trades = sorted(trades, key=lambda t: t.close_time)
+        sanitized_trades = [sanitize_trade_for_analytics(t) for t in trades]
+        sorted_trades = sorted(sanitized_trades, key=lambda t: t.close_time)
         pnls = [float(t.net_pnl) for t in sorted_trades]
         durations = [t.duration_seconds for t in sorted_trades if t.duration_seconds is not None]
 
@@ -33,21 +37,37 @@ class AnalyticsEngine:
             total_capital_added=total_capital_added,
         )
 
-        result_breakdown = {"WIN": 0, "LOSS": 0, "TRAILING_SL": 0, "BREAKEVEN": 0}
+        result_breakdown = {
+            "WIN": 0,
+            "LOSS": 0,
+            "TRAILING_SL": 0,
+            "BREAKEVEN": 0,
+            "TP": 0,
+            "SL": 0,
+            "MANUAL_CLOSE": 0,
+            "UNCLASSIFIED": 0,
+        }
+        exit_result_counts = {
+            "TP": 0,
+            "SL": 0,
+            "TRAILING_SL": 0,
+            "MANUAL_CLOSE": 0,
+            "UNCLASSIFIED": 0,
+        }
         trailing_sl_count = 0
-        for t in trades:
-            if t.result:
-                res_upper = t.result.upper()
+        for t in sanitized_trades:
+            if t.result and t.result.strip():
+                res_upper = t.result.strip().upper()
                 result_breakdown[res_upper] = result_breakdown.get(res_upper, 0) + 1
-                if res_upper == "TRAILING_SL":
-                    trailing_sl_count += 1
-            else:
-                if float(t.net_pnl) > 0:
-                    result_breakdown["WIN"] = result_breakdown.get("WIN", 0) + 1
-                elif float(t.net_pnl) < 0:
-                    result_breakdown["LOSS"] = result_breakdown.get("LOSS", 0) + 1
+                if res_upper in EXIT_RESULTS:
+                    exit_result_counts[res_upper] += 1
+                    if res_upper == "TRAILING_SL":
+                        trailing_sl_count += 1
                 else:
-                    result_breakdown["BREAKEVEN"] = result_breakdown.get("BREAKEVEN", 0) + 1
+                    exit_result_counts["UNCLASSIFIED"] += 1
+            else:
+                result_breakdown["UNCLASSIFIED"] = result_breakdown.get("UNCLASSIFIED", 0) + 1
+                exit_result_counts["UNCLASSIFIED"] += 1
 
         return KPIHUDResponse(
             total_trades=kpis.total_trades,
@@ -80,6 +100,9 @@ class AnalyticsEngine:
             current_equity=kpis.current_equity,
             total_return_percentage=kpis.total_return_percentage,
             result_breakdown=result_breakdown,
+            exit_result_counts=exit_result_counts,
+            manual_trade_count=manual_trade_count,
+            strategies=list(strategies) if strategies is not None else [],
         )
 
     @staticmethod

@@ -1,31 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { analyticsApi } from '../../api/analyticsApi';
 import { tradesApi } from '../../api/tradesApi';
 import { tagsApi } from '../../api/tagsApi';
 import { Button } from '../ui/Button';
-import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { useToastStore } from '../../stores/useToastStore';
-import type { TradeUpdate } from '../../types/trade';
+import type { ExitResult, Trade, TradeUpdate } from '../../types/trade';
 import {
   formatCurrency,
   formatDateTime,
   formatDuration,
   formatPrice,
 } from '../../utils/formatters';
+import { ManualTradeFields } from './manualTradeForm';
+import {
+  buildStrategyOptions,
+  EXIT_RESULT_OPTIONS,
+  extractApiErrorMessage,
+  INITIAL_MANUAL_TRADE_VALUES,
+  isExitResult,
+  isSixFieldManualTrade,
+  type ManualTradeFieldErrors,
+  type ManualTradeFormValues,
+  matchStrategyOption,
+  toDateTimeLocalInput,
+  validateManualTradeForm,
+  validateNetPnl,
+} from './manualTradeHelpers';
+import { ResultBadge, SideBadge, StrategyChip } from './TradeBadges';
 import {
   X,
   Star,
-  ArrowUpRight,
-  ArrowDownRight,
   Clock,
   DollarSign,
   Layers,
   Save,
   Check,
-  TrendingUp,
-  TrendingDown,
-  ShieldAlert,
   Pencil,
   Trash2,
   AlertTriangle,
@@ -41,7 +52,7 @@ interface TradeDetailDrawerProps {
 export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   tradeId,
   accountId,
-  currency = 'USD',
+  currency = 'INR',
   onClose,
 }) => {
   const queryClient = useQueryClient();
@@ -55,11 +66,28 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
 
   // Edit manual trade state
   const [isEditing, setIsEditing] = useState<boolean>(false);
+  const [editValues, setEditValues] = useState<ManualTradeFormValues>(INITIAL_MANUAL_TRADE_VALUES);
+  const [editFieldErrors, setEditFieldErrors] = useState<ManualTradeFieldErrors>({});
   const [editDate, setEditDate] = useState<string>('');
-  const [editResult, setEditResult] = useState<'WIN' | 'LOSS' | 'TRAILING_SL'>('WIN');
-  const [editPnl, setEditPnl] = useState<string>('');
-  const [editSymbol, setEditSymbol] = useState<string>('');
+  const [editInitialDate, setEditInitialDate] = useState<string>('');
+  const [editLegacyResult, setEditLegacyResult] = useState<ExitResult | ''>('');
+  const [editLegacyPnl, setEditLegacyPnl] = useState<string>('');
+  const [editLegacySymbol, setEditLegacySymbol] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+
+  // Guard stale async callbacks & prevent double-submit on edit
+  const activeContextRef = useRef<string>(`${accountId}:${tradeId ?? ''}`);
+  const editEpochRef = useRef<number>(0);
+  const editLockRef = useRef<boolean>(false);
+  const editSubmitIdRef = useRef<number>(0);
+  const activeEditSubmitIdRef = useRef<number | null>(null);
+  const lastPopulatedKeyRef = useRef<string | null>(null);
+
+  const legacyDateId = useId();
+  const legacyResultLabelId = useId();
+  const legacyPnlId = useId();
+  const legacySymbolId = useId();
 
   // Delete modal state
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
@@ -76,30 +104,85 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     enabled: !!accountId,
   });
 
+  const { data: summary } = useQuery({
+    queryKey: ['analytics', 'summary', accountId],
+    queryFn: () => analyticsApi.getSummary(accountId),
+    enabled: !!tradeId && !!accountId,
+  });
+
+  const strategyOptions = useMemo(
+    () => buildStrategyOptions(accountTags, summary?.strategies || [], trade?.strategy),
+    [accountTags, summary?.strategies, trade?.strategy]
+  );
+
+  const populateEditForm = (currentTrade: Trade) => {
+    if (isSixFieldManualTrade(currentTrade)) {
+      const options = buildStrategyOptions(
+        accountTags,
+        summary?.strategies || [],
+        currentTrade.strategy
+      );
+      setEditValues({
+        symbol: currentTrade.symbol || '',
+        tradeType: currentTrade.trade_type || '',
+        quantity:
+          currentTrade.quantity !== null && currentTrade.quantity !== undefined
+            ? String(currentTrade.quantity)
+            : '',
+        netPnl:
+          currentTrade.net_pnl !== null && currentTrade.net_pnl !== undefined
+            ? String(currentTrade.net_pnl)
+            : '',
+        strategy: matchStrategyOption(currentTrade.strategy, options),
+        customStrategy: '',
+        result: isExitResult(currentTrade.result) ? currentTrade.result : '',
+      });
+    } else {
+      const localIso = toDateTimeLocalInput(currentTrade.close_time);
+      setEditDate(localIso);
+      setEditInitialDate(localIso);
+      // Preserve legacy WIN/LOSS/null as unclassified; never guess an exit
+      setEditLegacyResult(isExitResult(currentTrade.result) ? currentTrade.result : '');
+      setEditLegacyPnl(
+        currentTrade.net_pnl !== null && currentTrade.net_pnl !== undefined
+          ? String(currentTrade.net_pnl)
+          : ''
+      );
+      setEditLegacySymbol(currentTrade.symbol || '');
+    }
+    setEditFieldErrors({});
+    setEditError(null);
+  };
+
   useEffect(() => {
-    if (trade) {
+    activeContextRef.current = `${accountId}:${tradeId ?? ''}`;
+    editEpochRef.current += 1;
+    editLockRef.current = false;
+    activeEditSubmitIdRef.current = null;
+    setIsEditing(false);
+    setIsSavingEdit(false);
+    setEditFieldErrors({});
+    setEditError(null);
+    lastPopulatedKeyRef.current = null;
+  }, [tradeId, accountId]);
+
+  useEffect(() => {
+    if (!trade) return;
+    const contextKey = `${accountId}:${trade.id}`;
+    const isNewRecord = lastPopulatedKeyRef.current !== contextKey;
+    if (isNewRecord || !isEditing) {
       setNotes(trade.annotation?.notes || '');
       setMistakeCategory(trade.annotation?.mistake_category || '');
       setRating(trade.annotation?.rating ?? null);
       setSelectedTagIds(trade.tags ? trade.tags.map((t) => t.id) : []);
-
-      // Edit form pre-population
-      if (trade.close_time) {
-        const d = new Date(trade.close_time);
-        const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 16);
-        setEditDate(localIso);
+      populateEditForm(trade);
+      if (isNewRecord) {
+        setIsEditing(false);
+        lastPopulatedKeyRef.current = contextKey;
       }
-      setEditResult(trade.result || 'WIN');
-      setEditPnl(
-        trade.net_pnl !== null && trade.net_pnl !== undefined ? trade.net_pnl.toString() : ''
-      );
-      setEditSymbol(trade.symbol || '');
-      setIsEditing(false);
-      setEditError(null);
     }
-  }, [trade]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trade, accountId]);
 
   const invalidateQueries = () => {
     // Live query hierarchy: ['trade'|'trades'|'analytics'|'tags', ...].
@@ -138,22 +221,53 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   });
 
   const editTradeMutation = useMutation({
-    mutationFn: (data: TradeUpdate) => {
-      if (!tradeId) throw new Error('No trade selected');
-      return tradesApi.updateTrade(tradeId, data, accountId);
-    },
-    onSuccess: () => {
-      invalidateQueries();
-      setIsEditing(false);
-      setEditError(null);
+    mutationFn: (vars: {
+      tradeId: string;
+      accountId: string;
+      data: TradeUpdate;
+      epoch: number;
+      submitId: number;
+    }) => tradesApi.updateTrade(vars.tradeId, vars.data, vars.accountId),
+    onSuccess: (_updated, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['trade', vars.tradeId] });
+      queryClient.invalidateQueries({ queryKey: ['trades'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+
+      if (vars.submitId === activeEditSubmitIdRef.current) {
+        editLockRef.current = false;
+        activeEditSubmitIdRef.current = null;
+        setIsSavingEdit(false);
+      }
+
+      const isCurrentContext =
+        activeContextRef.current === `${vars.accountId}:${vars.tradeId}` &&
+        editEpochRef.current === vars.epoch;
+
       addToast({
         title: 'Trade Updated',
         description: 'Trade core details have been updated.',
         type: 'success',
       });
+
+      if (!isCurrentContext) return;
+      setIsEditing(false);
+      setEditFieldErrors({});
+      setEditError(null);
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.error?.message || err.message || 'Failed to update trade';
+    onError: (err: unknown, vars) => {
+      if (vars.submitId === activeEditSubmitIdRef.current) {
+        editLockRef.current = false;
+        activeEditSubmitIdRef.current = null;
+        setIsSavingEdit(false);
+      }
+
+      const isCurrentContext =
+        activeContextRef.current === `${vars.accountId}:${vars.tradeId}` &&
+        editEpochRef.current === vars.epoch;
+
+      if (!isCurrentContext) return;
+
+      const msg = extractApiErrorMessage(err, 'Failed to update trade');
       setEditError(msg);
       addToast({
         title: 'Update Failed',
@@ -199,29 +313,83 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     });
   };
 
+  const handleEditFieldChange = <K extends keyof ManualTradeFormValues>(
+    field: K,
+    value: ManualTradeFormValues[K]
+  ) => {
+    setEditValues((prev) => ({ ...prev, [field]: value }));
+    const errorKey: keyof ManualTradeFieldErrors =
+      field === 'customStrategy' ? 'strategy' : field;
+    if (editFieldErrors[errorKey]) {
+      setEditFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[errorKey];
+        return next;
+      });
+    }
+    if (editError) setEditError(null);
+  };
+
   const handleEditSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPnl = parseFloat(editPnl);
-    if (isNaN(parsedPnl)) {
-      setEditError('Please enter a valid P&L value');
-      return;
+    if (!trade || !tradeId || editLockRef.current) return;
+
+    const isSixField = isSixFieldManualTrade(trade);
+    let payload: TradeUpdate;
+
+    if (isSixField) {
+      const validation = validateManualTradeForm(editValues);
+      if (!validation.payload) {
+        setEditFieldErrors(validation.errors);
+        setEditError(validation.error || 'Please check the highlighted fields.');
+        return;
+      }
+      setEditFieldErrors({});
+      setEditError(null);
+      payload = {
+        symbol: validation.payload.symbol,
+        trade_type: validation.payload.trade_type,
+        quantity: validation.payload.quantity,
+        net_pnl: validation.payload.net_pnl,
+        strategy: validation.payload.strategy,
+        result: validation.payload.result,
+      };
+    } else {
+      const pnlCheck = validateNetPnl(editLegacyPnl);
+      if (pnlCheck.error) {
+        setEditError(pnlCheck.error);
+        return;
+      }
+      setEditError(null);
+      payload = {
+        net_pnl: pnlCheck.value,
+        symbol: editLegacySymbol.trim() ? editLegacySymbol.trim().toUpperCase() : null,
+      };
+      if (editDate && editDate !== editInitialDate) {
+        const parsedDate = new Date(editDate);
+        if (!isNaN(parsedDate.getTime())) {
+          payload.date = parsedDate.toISOString();
+        }
+      }
+      // Never guess an exit or overwrite legacy WIN/LOSS/null unless explicitly changed
+      if (editLegacyResult && isExitResult(editLegacyResult) && editLegacyResult !== trade.result) {
+        payload.result = editLegacyResult;
+      }
     }
 
-    let signedPnl = parsedPnl;
-    if (editResult === 'LOSS' && signedPnl > 0) {
-      signedPnl = -signedPnl;
-    } else if (editResult === 'WIN' && signedPnl < 0) {
-      signedPnl = Math.abs(signedPnl);
-    }
+    const submitId = editSubmitIdRef.current + 1;
+    editSubmitIdRef.current = submitId;
+    activeEditSubmitIdRef.current = submitId;
+    editLockRef.current = true;
+    setIsSavingEdit(true);
 
-    const payload: TradeUpdate = {
-      date: editDate ? new Date(editDate).toISOString() : undefined,
-      result: editResult,
-      net_pnl: signedPnl,
-      symbol: editSymbol.trim() ? editSymbol.trim().toUpperCase() : null,
-    };
-
-    editTradeMutation.mutate(payload);
+    editTradeMutation.mutate({
+      tradeId,
+      accountId,
+      data: payload,
+      epoch: editEpochRef.current,
+      submitId,
+    });
   };
 
   const toggleTag = (tagId: string) => {
@@ -268,8 +436,9 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     trade &&
     (trade.open_price !== null ||
       trade.close_price !== null ||
-      trade.quantity !== null ||
       trade.duration_seconds !== null);
+
+  const isSixFieldTrade = trade ? isSixFieldManualTrade(trade) : false;
 
   return (
     <>
@@ -286,41 +455,19 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               <h2 id="trade-drawer-title" className="text-base font-bold text-slate-100 font-sans">
                 Trade #{trade?.ticket || '...'}
               </h2>
-              {trade?.trade_type && (
-                <Badge variant={trade.trade_type === 'BUY' ? 'blue' : 'purple'} size="sm">
-                  {trade.trade_type === 'BUY' ? (
-                    <ArrowUpRight className="w-3 h-3" />
-                  ) : (
-                    <ArrowDownRight className="w-3 h-3" />
-                  )}
-                  <span>{trade.trade_type}</span>
-                </Badge>
-              )}
-              {trade?.result === 'WIN' && (
-                <Badge variant="emerald" size="sm">
-                  <TrendingUp className="w-3 h-3" />
-                  <span>Win</span>
-                </Badge>
-              )}
-              {trade?.result === 'LOSS' && (
-                <Badge variant="rose" size="sm">
-                  <TrendingDown className="w-3 h-3" />
-                  <span>Loss</span>
-                </Badge>
-              )}
-              {trade?.result === 'TRAILING_SL' && (
-                <Badge variant="amber" size="sm">
-                  <ShieldAlert className="w-3 h-3" />
-                  <span>Trailing SL</span>
-                </Badge>
-              )}
+              {trade?.trade_type && <SideBadge tradeType={trade.trade_type} />}
+              {trade && <ResultBadge result={trade.result} />}
+              {trade?.strategy && <StrategyChip strategy={trade.strategy} />}
             </div>
             <div className="flex items-center gap-1.5">
               {trade?.source === 'MANUAL' && !isEditing && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setIsEditing(true)}
+                  onClick={() => {
+                    populateEditForm(trade);
+                    setIsEditing(true);
+                  }}
                   aria-label="Edit trade"
                 >
                   <Pencil className="w-3.5 h-3.5 mr-1" />
@@ -356,6 +503,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               {isEditing ? (
                 <form
                   onSubmit={handleEditSubmit}
+                  noValidate
                   className="bg-[#0A0E17] border border-indigo-500/30 rounded-xl p-4 space-y-4 animate-in fade-in duration-150"
                   aria-label="Edit Trade Form"
                 >
@@ -366,117 +514,170 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                     </span>
                     <button
                       type="button"
+                      disabled={isSavingEdit}
                       onClick={() => {
                         setIsEditing(false);
+                        setEditFieldErrors({});
                         setEditError(null);
                       }}
-                      className="text-slate-400 hover:text-slate-200 text-xs"
+                      className="text-slate-400 hover:text-slate-200 text-xs disabled:opacity-50"
                     >
                       Cancel
                     </button>
                   </div>
 
                   {editError && (
-                    <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-xs flex items-center justify-between">
+                    <div
+                      role="alert"
+                      className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-xs flex items-center justify-between gap-2"
+                    >
                       <span>{editError}</span>
                       <button
                         type="button"
                         onClick={() => setEditError(null)}
-                        className="text-rose-400 hover:text-rose-300"
+                        aria-label="Dismiss error"
+                        className="text-rose-400 hover:text-rose-300 shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   )}
 
-                  {/* 1. Date & Time */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Date & Time <span className="text-rose-400">*</span>
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={editDate}
-                      onChange={(e) => setEditDate(e.target.value)}
-                      required
-                      className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                  {isSixFieldTrade ? (
+                    <ManualTradeFields
+                      values={editValues}
+                      strategyOptions={strategyOptions}
+                      errors={editFieldErrors}
+                      disabled={isSavingEdit}
+                      onChange={handleEditFieldChange}
                     />
-                  </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-[11px] text-slate-400">
+                        Legacy manual entry. Existing annotations and unclassified result are preserved unless you select an exit below.
+                      </p>
 
-                  {/* 2. Trade Result */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Trade Result <span className="text-rose-400">*</span>
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditResult('WIN')}
-                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                          editResult === 'WIN'
-                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                            : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Win</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditResult('LOSS')}
-                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                          editResult === 'LOSS'
-                            ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                            : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
-                        <span>Loss</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditResult('TRAILING_SL')}
-                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                          editResult === 'TRAILING_SL'
-                            ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
-                            : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Trailing SL</span>
-                      </button>
+                      {/* 1. Date & Time */}
+                      <div>
+                        <label
+                          htmlFor={legacyDateId}
+                          className="block text-xs font-medium text-slate-300 mb-1"
+                        >
+                          Date &amp; Time
+                        </label>
+                        <input
+                          id={legacyDateId}
+                          type="datetime-local"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          disabled={isSavingEdit}
+                          className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                        />
+                      </div>
+
+                      {/* 2. Exit Result (optional, no guessed exit) */}
+                      <div>
+                        <span
+                          id={legacyResultLabelId}
+                          className="block text-xs font-medium text-slate-300 mb-1"
+                        >
+                          Result{' '}
+                          <span className="text-slate-500 font-normal">
+                            ({isExitResult(trade.result) ? 'Exit classified' : 'Unclassified'})
+                          </span>
+                        </span>
+                        <div
+                          role="group"
+                          aria-labelledby={legacyResultLabelId}
+                          className="grid grid-cols-2 gap-2"
+                        >
+                          {EXIT_RESULT_OPTIONS.map((opt) => {
+                            const selected = editLegacyResult === opt.value;
+                            let activeStyle = 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200';
+                            if (opt.value === 'TP') {
+                              activeStyle = 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300';
+                            } else if (opt.value === 'SL') {
+                              activeStyle = 'bg-rose-500/20 border-rose-500/50 text-rose-300';
+                            } else if (opt.value === 'TRAILING_SL') {
+                              activeStyle = 'bg-amber-500/20 border-amber-500/50 text-amber-300';
+                            }
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                disabled={isSavingEdit}
+                                aria-pressed={selected}
+                                onClick={() =>
+                                  setEditLegacyResult(
+                                    !isExitResult(trade.result) && selected ? '' : opt.value
+                                  )
+                                }
+                                className={`px-2 py-1.5 rounded-lg border text-xs font-medium transition ${
+                                  selected
+                                    ? activeStyle
+                                    : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {!isExitResult(trade.result) && !editLegacyResult && (
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            Leaving unset keeps this trade unclassified.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 3. Net P&L (₹) — signed, never flips */}
+                      <div>
+                        <label
+                          htmlFor={legacyPnlId}
+                          className="block text-xs font-medium text-slate-300 mb-1"
+                        >
+                          Net P&amp;L (₹) <span className="text-rose-400">*</span>
+                        </label>
+                        <input
+                          id={legacyPnlId}
+                          type="text"
+                          inputMode="decimal"
+                          value={editLegacyPnl}
+                          onChange={(e) => {
+                            setEditLegacyPnl(e.target.value);
+                            if (editError) setEditError(null);
+                          }}
+                          placeholder="e.g. 150.00 or -50.00"
+                          disabled={isSavingEdit}
+                          required
+                          className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 font-mono"
+                        />
+                        <p className="mt-0.5 text-[10px] text-slate-500">
+                          Signed, up to 2 decimals. Sign is kept as entered.
+                        </p>
+                      </div>
+
+                      {/* 4. Symbol (Optional) */}
+                      <div>
+                        <label
+                          htmlFor={legacySymbolId}
+                          className="block text-xs font-medium text-slate-300 mb-1"
+                        >
+                          Symbol <span className="text-slate-500 font-normal">(Optional)</span>
+                        </label>
+                        <input
+                          id={legacySymbolId}
+                          type="text"
+                          maxLength={50}
+                          value={editLegacySymbol}
+                          onChange={(e) => setEditLegacySymbol(e.target.value)}
+                          placeholder="e.g. BTCUSD"
+                          disabled={isSavingEdit}
+                          className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 uppercase"
+                        />
+                      </div>
                     </div>
-                  </div>
-
-                  {/* 3. Realized Net P&L */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Net Realized P&L <span className="text-rose-400">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={editPnl}
-                      onChange={(e) => setEditPnl(e.target.value)}
-                      placeholder="e.g. 150.00"
-                      required
-                      className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  {/* 4. Symbol */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Symbol <span className="text-slate-500 font-normal">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={editSymbol}
-                      onChange={(e) => setEditSymbol(e.target.value)}
-                      placeholder="e.g. BTCUSD"
-                      className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 uppercase"
-                    />
-                  </div>
+                  )}
 
                   <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1E2638]">
                     <Button
@@ -485,9 +686,10 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                       size="sm"
                       onClick={() => {
                         setIsEditing(false);
+                        setEditFieldErrors({});
                         setEditError(null);
                       }}
-                      disabled={editTradeMutation.isPending}
+                      disabled={isSavingEdit}
                     >
                       Cancel
                     </Button>
@@ -495,7 +697,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                       type="submit"
                       variant="primary"
                       size="sm"
-                      isLoading={editTradeMutation.isPending}
+                      isLoading={isSavingEdit}
+                      disabled={isSavingEdit}
                     >
                       Save Changes
                     </Button>

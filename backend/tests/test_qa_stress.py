@@ -220,7 +220,7 @@ def test_single_trade_analytics():
     assert kpi_win.gross_profit == 50.0
     assert kpi_win.gross_loss == 0.0
     assert kpi_win.net_pnl == 50.0
-    assert kpi_win.profit_factor == 50.0
+    assert kpi_win.profit_factor is None
     assert kpi_win.max_drawdown == 0.0
     assert kpi_win.max_win_streak == 1
     assert kpi_win.max_loss_streak == 0

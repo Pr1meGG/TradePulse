@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import type {
+  BreakdownDimension,
   BreakdownItem,
   CalendarDayStats,
   DistributionBin,
@@ -51,7 +52,7 @@ export const analyticsApi = {
 
   async getBreakdowns(
     accountId: string,
-    dimension: 'symbol' | 'direction' | 'day_of_week' | 'session' | 'duration',
+    dimension: BreakdownDimension,
     startDate?: string,
     endDate?: string
   ): Promise<BreakdownItem[]> {

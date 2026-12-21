@@ -12,13 +12,20 @@ export interface TradeAnnotation {
   updated_at: string;
 }
 
+export type ExitResult = 'TP' | 'SL' | 'TRAILING_SL' | 'MANUAL_CLOSE';
+export type ResultFilterValue = ExitResult | 'UNCLASSIFIED';
+export type ManualResult = ExitResult | 'WIN' | 'LOSS';
+
 export interface Trade {
   id: string;
   account_id: string;
   import_batch_id: string | null;
   ticket: string;
   source: 'IMPORT' | 'MANUAL' | 'COINDCX';
-  result: 'WIN' | 'LOSS' | 'TRAILING_SL' | null;
+  result: ManualResult | null;
+  strategy?: string | null;
+  is_progress_eligible?: boolean;
+  is_demo?: boolean;
   symbol: string | null;
   trade_type: 'BUY' | 'SELL' | null;
   quantity: number | null;
@@ -44,11 +51,12 @@ export interface Trade {
 
 export interface ManualTradeCreate {
   account_id: string;
-  date: string;
-  result: 'WIN' | 'LOSS' | 'TRAILING_SL';
+  symbol: string;
+  trade_type: 'BUY' | 'SELL';
+  quantity: number;
   net_pnl: number;
-  logic?: string | null;
-  symbol?: string | null;
+  strategy: string;
+  result: ExitResult;
 }
 
 export interface CapitalEvent {
@@ -69,14 +77,17 @@ export interface CapitalEventCreate {
 }
 
 export interface TradeFilterState {
+  outcome?: 'WIN' | 'LOSS' | 'BREAKEVEN';
   account_id: string;
   start_date?: string;
   end_date?: string;
   symbol?: string;
   trade_type?: 'BUY' | 'SELL';
-  outcome?: 'WIN' | 'LOSS' | 'BREAKEVEN';
+  result?: ResultFilterValue;
+  strategy?: string;
   tag_id?: string;
   search?: string;
+  exclude_demo?: boolean;
   page: number;
   page_size: number;
   sort_by: string;
@@ -93,7 +104,10 @@ export interface TradeAnnotationUpdate {
 export interface TradeUpdate {
   close_time?: string;
   date?: string;
-  result?: 'WIN' | 'LOSS' | 'TRAILING_SL';
+  result?: ManualResult;
   net_pnl?: number;
   symbol?: string | null;
+  trade_type?: 'BUY' | 'SELL' | null;
+  quantity?: number | null;
+  strategy?: string | null;
 }

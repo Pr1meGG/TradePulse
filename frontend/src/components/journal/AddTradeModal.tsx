@@ -1,241 +1,270 @@
-import React, { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { PlusCircle, X, TrendingUp, TrendingDown, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PlusCircle, X } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { analyticsApi } from '../../api/analyticsApi';
+import { tagsApi } from '../../api/tagsApi';
 import { tradesApi } from '../../api/tradesApi';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { useToastStore } from '../../stores/useToastStore';
 import type { ManualTradeCreate } from '../../types/trade';
+import { ManualTradeFields } from './manualTradeForm';
+import {
+  buildStrategyOptions,
+  extractApiErrorMessage,
+  INITIAL_MANUAL_TRADE_VALUES,
+  type ManualTradeFieldErrors,
+  type ManualTradeFormValues,
+  validateManualTradeForm,
+} from './manualTradeHelpers';
 
-export const AddTradeModal: React.FC = () => {
-  const { selectedAccountId, isAddTradeModalOpen, setAddTradeModalOpen } = useAccountStore();
+interface SubmitVariables {
+  payload: ManualTradeCreate;
+  addNext: boolean;
+}
+
+interface AddTradeModalContentProps {
+  accountId: string | null;
+  onCloseModal: () => void;
+}
+
+const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
+  accountId,
+  onCloseModal,
+}) => {
   const queryClient = useQueryClient();
   const { addToast } = useToastStore();
 
-  const nowLocal = new Date();
-  // Format as YYYY-MM-DDTHH:mm for datetime-local input
-  const localIsoString = new Date(nowLocal.getTime() - nowLocal.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-
-  const [date, setDate] = useState<string>(localIsoString);
-  const [result, setResult] = useState<'WIN' | 'LOSS' | 'TRAILING_SL'>('WIN');
-  const [pnlInput, setPnlInput] = useState<string>('');
-  const [symbol, setSymbol] = useState<string>('');
-  const [logic, setLogic] = useState<string>('');
+  const [values, setValues] = useState<ManualTradeFormValues>(INITIAL_MANUAL_TRADE_VALUES);
+  const [fieldErrors, setFieldErrors] = useState<ManualTradeFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<'close' | 'next' | null>(null);
+
+  const symbolInputRef = useRef<HTMLInputElement>(null);
+  const isMountedRef = useRef<boolean>(false);
+  const submitLockRef = useRef<boolean>(false);
+  const focusFrameRef = useRef<number | null>(null);
+
+  const focusSymbol = useCallback(() => {
+    if (focusFrameRef.current !== null) {
+      cancelAnimationFrame(focusFrameRef.current);
+    }
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      if (isMountedRef.current) {
+        symbolInputRef.current?.focus();
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    focusSymbol();
+    return () => {
+      isMountedRef.current = false;
+      if (focusFrameRef.current !== null) {
+        cancelAnimationFrame(focusFrameRef.current);
+        focusFrameRef.current = null;
+      }
+    };
+  }, [focusSymbol]);
+
+  const { data: summary } = useQuery({
+    queryKey: ['analytics', 'summary', accountId],
+    queryFn: () => (accountId ? analyticsApi.getSummary(accountId) : null),
+    enabled: Boolean(accountId),
+  });
+
+  const { data: accountTags = [] } = useQuery({
+    queryKey: ['tags', accountId],
+    queryFn: () => (accountId ? tagsApi.getTags(accountId) : []),
+    enabled: Boolean(accountId),
+  });
+
+  const strategyOptions = useMemo(
+    () => buildStrategyOptions(accountTags, summary?.strategies || []),
+    [accountTags, summary?.strategies]
+  );
+
+  const resetForm = () => {
+    setValues(INITIAL_MANUAL_TRADE_VALUES);
+    setFieldErrors({});
+    setFormError(null);
+  };
 
   const createMutation = useMutation({
-    mutationFn: (data: ManualTradeCreate) => tradesApi.createManualTrade(data),
-    onSuccess: () => {
+    mutationFn: ({ payload }: SubmitVariables) => tradesApi.createManualTrade(payload),
+    onSuccess: (_trade, variables) => {
       queryClient.invalidateQueries({ queryKey: ['trades'] });
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
-
       addToast({
         title: 'Trade registered successfully',
         type: 'success',
       });
-      handleClose();
+
+      if (!isMountedRef.current) return;
+
+      submitLockRef.current = false;
+      setPendingAction(null);
+
+      if (variables.addNext) {
+        resetForm();
+        focusSymbol();
+      } else {
+        resetForm();
+        onCloseModal();
+      }
     },
-    onError: (err: any) => {
-      setFormError(err.response?.data?.error?.message || err.message || 'Failed to save trade');
+    onError: (err: unknown) => {
+      if (!isMountedRef.current) return;
+
+      submitLockRef.current = false;
+      setPendingAction(null);
+      setFormError(extractApiErrorMessage(err, 'Failed to save trade'));
     },
   });
 
+  const isSubmitting = pendingAction !== null;
+
   const handleClose = () => {
-    setAddTradeModalOpen(false);
-    setPnlInput('');
-    setSymbol('');
-    setLogic('');
+    if (submitLockRef.current || isSubmitting) return;
+    resetForm();
+    onCloseModal();
+  };
+
+  const handleFieldChange = <K extends keyof ManualTradeFormValues>(
+    field: K,
+    value: ManualTradeFormValues[K]
+  ) => {
+    setValues((prev) => ({ ...prev, [field]: value }));
+    const errorKey: keyof ManualTradeFieldErrors =
+      field === 'customStrategy' ? 'strategy' : field;
+    if (fieldErrors[errorKey]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[errorKey];
+        return next;
+      });
+    }
+    if (formError) setFormError(null);
+  };
+
+  const submitTrade = (addNext: boolean) => {
+    if (submitLockRef.current) return;
+
+    if (!accountId) {
+      setFormError('Please select a trading account first.');
+      return;
+    }
+
+    const validation = validateManualTradeForm(values);
+    if (!validation.payload) {
+      setFieldErrors(validation.errors);
+      setFormError(validation.error || 'Please check the highlighted fields.');
+      return;
+    }
+
+    setFieldErrors({});
     setFormError(null);
-    setResult('WIN');
+    submitLockRef.current = true;
+    setPendingAction(addNext ? 'next' : 'close');
+
+    const payload: ManualTradeCreate = {
+      account_id: accountId,
+      symbol: validation.payload.symbol,
+      trade_type: validation.payload.trade_type,
+      quantity: validation.payload.quantity,
+      net_pnl: validation.payload.net_pnl,
+      strategy: validation.payload.strategy,
+      result: validation.payload.result,
+    };
+
+    createMutation.mutate({ payload, addNext });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAccountId) {
-      setFormError('Please select a trading account first');
-      return;
-    }
-
-    const parsedPnl = parseFloat(pnlInput);
-    if (isNaN(parsedPnl)) {
-      setFormError('Please enter a valid P&L value');
-      return;
-    }
-
-    // Standardize signed PnL based on result selection
-    let signedPnl = parsedPnl;
-    if (result === 'LOSS' && signedPnl > 0) {
-      signedPnl = -signedPnl;
-    } else if (result === 'WIN' && signedPnl < 0) {
-      signedPnl = Math.abs(signedPnl);
-    }
-
-    const payload: ManualTradeCreate = {
-      account_id: selectedAccountId,
-      date: new Date(date).toISOString(),
-      result,
-      net_pnl: signedPnl,
-      symbol: symbol.trim() ? symbol.trim().toUpperCase() : null,
-      logic: logic.trim() ? logic.trim() : null,
-    };
-
-    createMutation.mutate(payload);
+    submitTrade(false);
   };
+
+  const manualCount = summary?.manual_trade_count ?? 0;
 
   return (
     <Modal
-      isOpen={isAddTradeModalOpen}
+      isOpen
       onClose={handleClose}
       title="Register Trade"
       maxWidth="md"
+      dismissDisabled={isSubmitting}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[#1E2638] bg-[#0A0E17] px-3 py-1.5 text-xs">
+          <span className="text-slate-300 font-medium tabular-nums">
+            {summary ? `${manualCount} / 100 manual trades entered` : '— / 100 manual trades entered'}
+          </span>
+          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#1E2638]" aria-hidden="true">
+            <div
+              className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+              style={{
+                width: `${summary ? Math.min(100, Math.max(0, (manualCount / 100) * 100)) : 0}%`,
+              }}
+            />
+          </div>
+        </div>
+
         {formError && (
-          <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-xs flex items-center justify-between">
+          <div
+            role="alert"
+            className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-xs flex items-center justify-between gap-2"
+          >
             <span>{formError}</span>
             <button
               type="button"
               onClick={() => setFormError(null)}
-              className="text-rose-400 hover:text-rose-300"
+              aria-label="Dismiss error"
+              className="text-rose-400 hover:text-rose-300 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* 1. Date & Time */}
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Date & Time <span className="text-rose-400">*</span>
-          </label>
-          <input
-            type="datetime-local"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-          />
-        </div>
+        <ManualTradeFields
+          values={values}
+          strategyOptions={strategyOptions}
+          errors={fieldErrors}
+          disabled={isSubmitting}
+          symbolInputRef={symbolInputRef}
+          onChange={handleFieldChange}
+        />
 
-        {/* 2. Result Selection */}
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Trade Result <span className="text-rose-400">*</span>
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setResult('WIN')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
-                result === 'WIN'
-                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-sm shadow-emerald-950'
-                  : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200 hover:border-slate-700'
-              }`}
-            >
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              <span>Win</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setResult('LOSS')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
-                result === 'LOSS'
-                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-400 shadow-sm shadow-rose-950'
-                  : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200 hover:border-slate-700'
-              }`}
-            >
-              <TrendingDown className="w-4 h-4 text-rose-400" />
-              <span>Loss</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setResult('TRAILING_SL')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
-                result === 'TRAILING_SL'
-                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-400 shadow-sm shadow-amber-950'
-                  : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200 hover:border-slate-700'
-              }`}
-            >
-              <ShieldAlert className="w-4 h-4 text-amber-400" />
-              <span>Trailing SL</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3. Realized P&L */}
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Realized P&L <span className="text-rose-400">*</span>
-          </label>
-          <div className="relative">
-            <input
-              type="number"
-              step="any"
-              value={pnlInput}
-              onChange={(e) => setPnlInput(e.target.value)}
-              placeholder={result === 'LOSS' ? '-50.00' : '150.00'}
-              required
-              className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono"
-            />
-          </div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            {result === 'LOSS'
-              ? 'Loss will be saved as negative P&L.'
-              : result === 'WIN'
-              ? 'Win will be saved as positive P&L.'
-              : 'Trailing stop can be positive, zero, or minor loss.'}
-          </p>
-        </div>
-
-        {/* 4. Symbol (Optional) */}
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Symbol <span className="text-slate-500 font-normal">(Optional)</span>
-          </label>
-          <input
-            type="text"
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-            placeholder="e.g. BTCUSD, XAUUSD, ETHINR"
-            className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 uppercase"
-          />
-        </div>
-
-        {/* 5. Logic / Reason */}
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Trade Logic & Reason <span className="text-slate-500 font-normal">(Why did you take this trade?)</span>
-          </label>
-          <textarea
-            value={logic}
-            onChange={(e) => setLogic(e.target.value)}
-            rows={3}
-            placeholder="e.g. 4H resistance breakout with high volume confirmation..."
-            className="w-full bg-[#0D131F] border border-[#1E2638] rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none"
-          />
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1E2638]">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-[#1E2638]">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={handleClose}
-            disabled={createMutation.isPending}
+            disabled={isSubmitting}
           >
             Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => submitTrade(true)}
+            isLoading={pendingAction === 'next'}
+            disabled={isSubmitting}
+          >
+            Save &amp; add next
           </Button>
           <Button
             type="submit"
             variant="primary"
             size="sm"
-            isLoading={createMutation.isPending}
+            isLoading={pendingAction === 'close'}
+            disabled={isSubmitting}
             leftIcon={<PlusCircle className="w-4 h-4" />}
           >
             Save Trade
@@ -243,5 +272,19 @@ export const AddTradeModal: React.FC = () => {
         </div>
       </form>
     </Modal>
+  );
+};
+
+export const AddTradeModal: React.FC = () => {
+  const { selectedAccountId, isAddTradeModalOpen, setAddTradeModalOpen } = useAccountStore();
+
+  if (!isAddTradeModalOpen) return null;
+
+  return (
+    <AddTradeModalContent
+      key={selectedAccountId ?? 'no-account'}
+      accountId={selectedAccountId}
+      onCloseModal={() => setAddTradeModalOpen(false)}
+    />
   );
 };

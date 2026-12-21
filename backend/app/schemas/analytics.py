@@ -40,6 +40,9 @@ class KPIHUDResponse(BaseModel):
         None, description="Total return percentage. Null if no initial balance."
     )
     result_breakdown: dict[str, int] = Field(default_factory=dict)
+    exit_result_counts: dict[str, int] = Field(default_factory=dict)
+    manual_trade_count: int = 0
+    strategies: list[str] = Field(default_factory=list)
 
 
 class EquityPoint(BaseModel):

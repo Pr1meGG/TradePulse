@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ValidationException
+from app.core.trade_integrity import (
+    EXIT_RESULTS,
+    normalize_strategy,
+)
 from app.models.account import Account
 from app.models.annotation import TradeAnnotation
 from app.models.tag import Tag
@@ -58,26 +62,40 @@ class TradeService:
         if not account:
             raise NotFoundException(f"Account with ID '{data.account_id}' was not found")
 
-        timestamp_str = int(data.date.timestamp())
+        if data.date is not None:
+            close_time = (
+                data.date.replace(tzinfo=UTC)
+                if data.date.tzinfo is None
+                else data.date.astimezone(UTC)
+            )
+        else:
+            close_time = datetime.now(UTC)
+
+        timestamp_str = int(close_time.timestamp())
         short_id = uuid.uuid4().hex[:6].upper()
         ticket = f"MANUAL-{timestamp_str}-{short_id}"
+
+        is_eligible = data.is_eligible_six_field_create()
 
         trade = Trade(
             account_id=data.account_id,
             ticket=ticket,
             source="MANUAL",
             result=data.result,
+            strategy=data.strategy,
+            is_progress_eligible=is_eligible,
+            is_demo=bool(data.is_demo),
             symbol=data.symbol.upper() if data.symbol and data.symbol.strip() else None,
-            close_time=data.date,
+            trade_type=data.trade_type,
+            quantity=data.quantity,
+            close_time=close_time,
             net_pnl=data.net_pnl,
             gross_pnl=None,
             # Broker execution fields remain strictly NULL
             open_price=None,
             close_price=None,
-            quantity=None,
             duration_seconds=None,
             open_time=None,
-            trade_type=None,
             stop_loss=None,
             take_profit=None,
             commission=None,
@@ -208,17 +226,48 @@ class TradeService:
         provided = data.model_fields_set
 
         if "close_time" in provided and data.close_time is not None:
-            trade.close_time = data.close_time
+            trade.close_time = (
+                data.close_time.replace(tzinfo=UTC)
+                if data.close_time.tzinfo is None
+                else data.close_time.astimezone(UTC)
+            )
         elif "date" in provided and data.date is not None:
-            trade.close_time = data.date
+            trade.close_time = (
+                data.date.replace(tzinfo=UTC)
+                if data.date.tzinfo is None
+                else data.date.astimezone(UTC)
+            )
         if "result" in provided and data.result is not None:
+            if trade.is_progress_eligible and data.result not in EXIT_RESULTS:
+                raise ValidationException(
+                    "result must be one of TP, SL, TRAILING_SL, MANUAL_CLOSE"
+                )
             trade.result = data.result
         if "net_pnl" in provided and data.net_pnl is not None:
             trade.net_pnl = data.net_pnl
         if "symbol" in provided:
-            trade.symbol = (
+            cleaned_symbol = (
                 data.symbol.strip().upper() if data.symbol and data.symbol.strip() else None
             )
+            if trade.is_progress_eligible and cleaned_symbol is None:
+                raise ValidationException("Symbol is required for manual trades.")
+            trade.symbol = cleaned_symbol
+        if "trade_type" in provided:
+            if trade.is_progress_eligible and data.trade_type is None:
+                raise ValidationException("Trade type is required for manual trades.")
+            trade.trade_type = data.trade_type
+        if "quantity" in provided:
+            if trade.is_progress_eligible and data.quantity is None:
+                raise ValidationException("Quantity is required for manual trades.")
+            trade.quantity = data.quantity
+        if "strategy" in provided:
+            if trade.is_progress_eligible and data.strategy is None:
+                raise ValidationException("Strategy is required for manual trades.")
+            trade.strategy = data.strategy
+        if "is_demo" in provided and data.is_demo is not None:
+            trade.is_demo = data.is_demo
+            if data.is_demo:
+                trade.is_progress_eligible = False
 
         trade.updated_at = datetime.now(UTC)
         await db.commit()
