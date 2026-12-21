@@ -13,8 +13,13 @@ The interface displays amounts in INR without currency conversion. Use INR-denom
 
 ## Screenshots
 
-<!-- Synthetic data only. Add a dashboard screenshot showing drawdown and the equity curve. -->
-<!-- Add a filtered ledger screenshot and an import preview with duplicate rows. -->
+![Dashboard](docs/screenshots/dashboard.png)
+
+![Add Trade](docs/screenshots/add-trade.png)
+
+![Ledger](docs/screenshots/ledger.png)
+
+![Analytics](docs/screenshots/analytics.png)
 
 ## How it works
 
