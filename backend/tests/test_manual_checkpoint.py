@@ -135,6 +135,61 @@ async def test_four_results_with_opposite_and_zero_signs(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_strategy_and_result_breakdowns(client: AsyncClient):
+    account_id = await _create_account(client, "Breakdown Book")
+
+    await _create_six_field_trade(
+        client, account_id, net_pnl=100.0, strategy="ORB Scalp", result="TP"
+    )
+    await _create_six_field_trade(
+        client, account_id, net_pnl=-30.0, strategy="orb scalp", result="SL"
+    )
+    await _create_six_field_trade(
+        client, account_id, net_pnl=20.0, strategy="radar", result="TRAILING_SL"
+    )
+    await _create_six_field_trade(
+        client, account_id, net_pnl=0.0, strategy="radar", result="MANUAL_CLOSE"
+    )
+    await _create_six_field_trade(
+        client, account_id, net_pnl=500.0, strategy="DemoStrat", result="TP", is_demo=True
+    )
+    legacy_res = await client.post(
+        "/api/v1/trades/manual",
+        json={
+            "account_id": account_id,
+            "date": "2026-05-01T10:00:00Z",
+            "result": "WIN",
+            "net_pnl": 50.0,
+        },
+    )
+    assert legacy_res.status_code == 201
+
+    strat_items = (
+        await client.get(
+            f"/api/v1/analytics/breakdowns?account_id={account_id}&dimension=strategy&exclude_demo=true"
+        )
+    ).json()["data"]
+    by_strat = {item["key"]: item for item in strat_items}
+    assert set(by_strat.keys()) == {"ORB Scalp", "radar", "UNSPECIFIED"}
+    assert by_strat["ORB Scalp"]["total_trades"] == 2
+    assert by_strat["ORB Scalp"]["net_pnl"] == 70.0
+    assert by_strat["radar"]["total_trades"] == 2
+    assert by_strat["radar"]["net_pnl"] == 20.0
+    assert by_strat["UNSPECIFIED"]["total_trades"] == 1
+    assert by_strat["UNSPECIFIED"]["net_pnl"] == 50.0
+
+    result_items = (
+        await client.get(
+            f"/api/v1/analytics/breakdowns?account_id={account_id}&dimension=result&exclude_demo=true"
+        )
+    ).json()["data"]
+    by_result = {item["key"]: item for item in result_items}
+    assert set(by_result.keys()) == {"TP", "SL", "TRAILING_SL", "MANUAL_CLOSE", "UNCLASSIFIED"}
+    assert by_result["TP"]["total_trades"] == 1
+    assert by_result["UNCLASSIFIED"]["net_pnl"] == 50.0
+
+
+@pytest.mark.asyncio
 async def test_progress_eligibility_vs_demo_import_legacy_and_account_isolation(client: AsyncClient):
     acc_a = await _create_account(client, "Alpha Book")
     acc_b = await _create_account(client, "Beta Book")

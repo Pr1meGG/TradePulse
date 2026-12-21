@@ -122,16 +122,28 @@ const AppContent: React.FC = () => {
       )}
       {activeDestination === 'imports' && <ImportsView />}
       {activeDestination === 'analytics' && (
-        <AnalyticsView key="analytics-all" />
+        <AnalyticsView key="analytics-all" mode="analytics" onNavigate={handleNavigate} />
       )}
       {activeDestination === 'performance' && (
-        <AnalyticsView key="analytics-performance" />
+        <AnalyticsView
+          key="analytics-performance"
+          mode="performance"
+          onNavigate={handleNavigate}
+        />
       )}
       {activeDestination === 'distribution' && (
-        <AnalyticsView key="analytics-distribution" />
+        <AnalyticsView
+          key="analytics-distribution"
+          mode="distribution"
+          onNavigate={handleNavigate}
+        />
       )}
       {activeDestination === 'strategies' && (
-        <AnalyticsView key="analytics-strategies" />
+        <AnalyticsView
+          key="analytics-strategies"
+          mode="strategies"
+          onNavigate={handleNavigate}
+        />
       )}
       {activeDestination === 'tags' && (
         <TagsView onBackToSettings={() => handleNavigate('settings')} />
