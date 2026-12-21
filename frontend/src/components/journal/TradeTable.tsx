@@ -1,6 +1,5 @@
 import React from 'react';
 import type { Trade } from '../../types/trade';
-import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import {
   formatCurrency,
@@ -9,18 +8,15 @@ import {
   formatPrice,
 } from '../../utils/formatters';
 import {
-  ArrowUpRight,
-  ArrowDownRight,
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
   FileText,
-  TrendingUp,
-  TrendingDown,
-  ShieldAlert,
+  AlertCircle,
 } from 'lucide-react';
+import { ResultBadge, SideBadge, StrategyChip } from './TradeBadges';
 
 interface TradeTableProps {
   trades: Trade[];
@@ -31,6 +27,9 @@ interface TradeTableProps {
   sortOrder: 'asc' | 'desc';
   currency?: string;
   isLoading?: boolean;
+  isFetching?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   onSortChange: (sortBy: string) => void;
@@ -44,14 +43,18 @@ export const TradeTable: React.FC<TradeTableProps> = ({
   pageSize,
   sortBy,
   sortOrder,
-  currency = 'USD',
+  currency = 'INR',
   isLoading = false,
+  isFetching = false,
+  error = null,
+  onRetry,
   onPageChange,
   onPageSizeChange,
   onSortChange,
   onSelectTrade,
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const isBusy = isLoading || isFetching;
 
   const renderSortIcon = (columnKey: string) => {
     if (sortBy !== columnKey) {
@@ -64,48 +67,6 @@ export const TradeTable: React.FC<TradeTableProps> = ({
     ) : (
       <ArrowDown className="w-3 h-3 text-blue-400 inline ml-1" />
     );
-  };
-
-  const renderTradeTypeOrResult = (trade: Trade) => {
-    if (trade.trade_type) {
-      return (
-        <Badge variant={trade.trade_type === 'BUY' ? 'blue' : 'purple'} size="sm">
-          {trade.trade_type === 'BUY' ? (
-            <ArrowUpRight className="w-3 h-3" />
-          ) : (
-            <ArrowDownRight className="w-3 h-3" />
-          )}
-          <span>{trade.trade_type}</span>
-        </Badge>
-      );
-    }
-
-    if (trade.result === 'WIN') {
-      return (
-        <Badge variant="emerald" size="sm">
-          <TrendingUp className="w-3 h-3" />
-          <span>Win</span>
-        </Badge>
-      );
-    }
-    if (trade.result === 'LOSS') {
-      return (
-        <Badge variant="rose" size="sm">
-          <TrendingDown className="w-3 h-3" />
-          <span>Loss</span>
-        </Badge>
-      );
-    }
-    if (trade.result === 'TRAILING_SL') {
-      return (
-        <Badge variant="amber" size="sm">
-          <ShieldAlert className="w-3 h-3" />
-          <span>Trailing SL</span>
-        </Badge>
-      );
-    }
-
-    return <span className="text-slate-500 font-mono">—</span>;
   };
 
   return (
@@ -131,8 +92,15 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                 onClick={() => onSortChange('trade_type')}
                 className="py-3 px-3 cursor-pointer group hover:text-slate-200"
               >
-                Type / Result {renderSortIcon('trade_type')}
+                Side {renderSortIcon('trade_type')}
               </th>
+              <th
+                onClick={() => onSortChange('result')}
+                className="py-3 px-3 cursor-pointer group hover:text-slate-200"
+              >
+                Result {renderSortIcon('result')}
+              </th>
+              <th className="py-3 px-3">Strategy</th>
               <th
                 onClick={() => onSortChange('quantity')}
                 className="py-3 px-3 text-right cursor-pointer group hover:text-slate-200"
@@ -162,16 +130,30 @@ export const TradeTable: React.FC<TradeTableProps> = ({
               <th className="py-3 px-3">Notes & Tags</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1E2638]/50 font-mono">
+          <tbody className={`divide-y divide-[#1E2638]/50 font-mono ${isFetching && !isLoading ? 'opacity-70 transition-opacity' : ''}`}>
             {isLoading ? (
               <tr>
-                <td colSpan={10} className="py-16 text-center text-xs text-slate-500 font-sans">
+                <td colSpan={12} className="py-16 text-center text-xs text-slate-500 font-sans">
                   Loading trades ledger...
+                </td>
+              </tr>
+            ) : error ? (
+              <tr>
+                <td colSpan={12} className="py-14 px-4 text-center text-xs font-sans">
+                  <div className="inline-flex flex-col items-center gap-2 text-rose-300">
+                    <AlertCircle className="w-5 h-5 text-rose-400" aria-hidden="true" />
+                    <span role="alert">{error}</span>
+                    {onRetry && (
+                      <Button variant="outline" size="sm" onClick={onRetry}>
+                        Retry
+                      </Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : trades.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-16 text-center text-xs text-slate-500 font-sans">
+                <td colSpan={12} className="py-16 text-center text-xs text-slate-500 font-sans">
                   No matching trade records found.
                 </td>
               </tr>
@@ -184,6 +166,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                 return (
                   <tr
                     key={trade.id}
+                    data-trade-id={trade.id}
                     onClick={() => onSelectTrade(trade.id)}
                     className="hover:bg-[#161D2E]/80 transition cursor-pointer text-slate-300"
                   >
@@ -201,7 +184,13 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                       {trade.symbol || <span className="text-slate-500 font-mono">—</span>}
                     </td>
                     <td className="py-2.5 px-3 font-sans">
-                      {renderTradeTypeOrResult(trade)}
+                      <SideBadge tradeType={trade.trade_type} />
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <ResultBadge result={trade.result} />
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <StrategyChip strategy={trade.strategy} />
                     </td>
                     <td className="py-2.5 px-3 text-right text-slate-200">
                       {trade.quantity !== null && trade.quantity !== undefined
@@ -221,7 +210,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                       {formatDuration(trade.duration_seconds)}
                     </td>
                     <td
-                      className={`py-2.5 px-3 text-right font-bold tabular-nums ${
+                      className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
                         isWin ? 'text-emerald-400' : isLoss ? 'text-rose-400' : 'text-slate-400'
                       }`}
                     >
@@ -260,9 +249,21 @@ export const TradeTable: React.FC<TradeTableProps> = ({
       </div>
 
       {/* Mobile Card View for small screens */}
-      <div className="md:hidden divide-y divide-[#1E2638]">
+      <div className={`md:hidden divide-y divide-[#1E2638] ${isFetching && !isLoading ? 'opacity-70 transition-opacity' : ''}`}>
         {isLoading ? (
           <div className="py-12 text-center text-xs text-slate-500">Loading trades...</div>
+        ) : error ? (
+          <div className="py-12 px-4 text-center text-xs">
+            <div className="inline-flex flex-col items-center gap-2 text-rose-300">
+              <AlertCircle className="w-5 h-5 text-rose-400" aria-hidden="true" />
+              <span role="alert">{error}</span>
+              {onRetry && (
+                <Button variant="outline" size="sm" onClick={onRetry}>
+                  Retry
+                </Button>
+              )}
+            </div>
+          </div>
         ) : trades.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-500">No trades found.</div>
         ) : (
@@ -273,18 +274,21 @@ export const TradeTable: React.FC<TradeTableProps> = ({
             return (
               <div
                 key={trade.id}
+                data-trade-id={trade.id}
                 onClick={() => onSelectTrade(trade.id)}
                 className="p-3 hover:bg-[#161D2E]/60 transition cursor-pointer space-y-2"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-100 font-sans">
+                <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 flex-1 basis-[7rem] items-center gap-1.5 flex-wrap">
+                    <span className="min-w-0 font-bold text-slate-100 font-sans [overflow-wrap:anywhere]">
                       {trade.symbol || 'Unspecified Symbol'}
                     </span>
-                    {renderTradeTypeOrResult(trade)}
+                    {trade.trade_type && <SideBadge tradeType={trade.trade_type} />}
+                    <ResultBadge result={trade.result} />
+                    {trade.strategy && <StrategyChip strategy={trade.strategy} />}
                   </div>
                   <span
-                    className={`font-bold font-mono text-sm tabular-nums ${
+                    className={`ml-auto shrink-0 max-w-full whitespace-nowrap text-right font-bold font-mono text-sm tabular-nums ${
                       isWin ? 'text-emerald-400' : isLoss ? 'text-rose-400' : 'text-slate-400'
                     }`}
                   >
@@ -299,7 +303,9 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                       ? `• ${trade.quantity} lots`
                       : '• Manual'}
                   </span>
-                  <span>{formatDuration(trade.duration_seconds)}</span>
+                  {trade.duration_seconds !== null && trade.duration_seconds !== undefined && (
+                    <span>{formatDuration(trade.duration_seconds)}</span>
+                  )}
                 </div>
 
                 {trade.annotation?.notes && (
@@ -340,8 +346,9 @@ export const TradeTable: React.FC<TradeTableProps> = ({
             <span>Rows:</span>
             <select
               value={pageSize}
+              disabled={isBusy}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="bg-[#161D2E] border border-[#1E2638] rounded px-1.5 py-0.5 text-slate-200 text-xs focus:outline-none"
+              className="bg-[#161D2E] border border-[#1E2638] rounded px-1.5 py-0.5 text-slate-200 text-xs focus:outline-none disabled:opacity-50"
             >
               <option value={10}>10</option>
               <option value={25}>25</option>
@@ -360,7 +367,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(currentPage - 1)}
-              disabled={currentPage <= 1 || isLoading}
+              disabled={currentPage <= 1 || isBusy}
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -369,7 +376,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(currentPage + 1)}
-              disabled={currentPage >= totalPages || isLoading}
+              disabled={currentPage >= totalPages || isBusy}
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />

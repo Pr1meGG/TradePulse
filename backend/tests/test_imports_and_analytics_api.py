@@ -122,20 +122,23 @@ async def test_full_ingestion_and_analytics_flow(client: AsyncClient, synthetic_
     assert len(trades_data["data"]) == 10
     assert trades_data["meta"]["total_count"] == 135
 
-    # Filter by WIN outcome
-    win_res = await client.get(f"/api/v1/trades?account_id={account_id}&outcome=WIN")
-    assert win_res.status_code == 200
-    assert win_res.json()["meta"]["total_count"] == 82
+    # Preserve WIN/LOSS/BREAKEVEN counts via rows and verify result filter buckets
+    all_trades_res = await client.get(f"/api/v1/trades?account_id={account_id}&page=1&page_size=200")
+    assert all_trades_res.status_code == 200
+    all_rows = all_trades_res.json()["data"]
+    assert len(all_rows) == 135
+    assert sum(1 for row in all_rows if row["net_pnl"] > 0) == 82
+    assert sum(1 for row in all_rows if row["net_pnl"] < 0) == 52
+    assert sum(1 for row in all_rows if row["net_pnl"] == 0) == 1
+    assert all(row["result"] is None for row in all_rows)
 
-    # Filter by LOSS outcome
-    loss_res = await client.get(f"/api/v1/trades?account_id={account_id}&outcome=LOSS")
-    assert loss_res.status_code == 200
-    assert loss_res.json()["meta"]["total_count"] == 52
-
-    # Filter by BREAKEVEN outcome
-    be_res = await client.get(f"/api/v1/trades?account_id={account_id}&outcome=BREAKEVEN")
-    assert be_res.status_code == 200
-    assert be_res.json()["meta"]["total_count"] == 1
+    unclassified_res = await client.get(f"/api/v1/trades?account_id={account_id}&result=UNCLASSIFIED")
+    assert unclassified_res.status_code == 200
+    assert unclassified_res.json()["meta"]["total_count"] == 135
+    for exit_result in ("TP", "SL", "TRAILING_SL", "MANUAL_CLOSE"):
+        empty_res = await client.get(f"/api/v1/trades?account_id={account_id}&result={exit_result}")
+        assert empty_res.status_code == 200
+        assert empty_res.json()["meta"]["total_count"] == 0
 
     trade_id = trades_data["data"][0]["id"]
 
@@ -168,8 +171,78 @@ async def test_full_ingestion_and_analytics_flow(client: AsyncClient, synthetic_
     assert export_res.status_code == 200
     assert export_res.headers["content-type"].startswith("text/csv")
     csv_text = export_res.text
-    assert "Ticket,Symbol,Type,Size" in csv_text
+    assert "ID,Ticket,Symbol,Type,Strategy,Result,Size" in csv_text
     assert len(csv_text.splitlines()) == 136  # Header + 135 rows
+
+
+@pytest.mark.asyncio
+async def test_legacy_manual_results_and_unclassified_filter(client: AsyncClient):
+    acc_res = await client.post(
+        "/api/v1/accounts",
+        json={"name": "Legacy Result Check", "currency": "USD", "source_timezone": "UTC"},
+    )
+    assert acc_res.status_code == 201
+    account_id = acc_res.json()["data"]["id"]
+
+    win_res = await client.post(
+        "/api/v1/trades/manual",
+        json={
+            "account_id": account_id,
+            "date": "2025-05-10T10:00:00Z",
+            "result": "WIN",
+            "net_pnl": 100.0,
+            "symbol": "EURUSD",
+        },
+    )
+    assert win_res.status_code == 201
+    assert win_res.json()["data"]["result"] == "WIN"
+
+    loss_res = await client.post(
+        "/api/v1/trades/manual",
+        json={
+            "account_id": account_id,
+            "date": "2025-05-11T10:00:00Z",
+            "result": "LOSS",
+            "net_pnl": -50.0,
+            "symbol": "GBPUSD",
+        },
+    )
+    assert loss_res.status_code == 201
+    assert loss_res.json()["data"]["result"] == "LOSS"
+
+    tp_res = await client.post(
+        "/api/v1/trades/manual",
+        json={
+            "account_id": account_id,
+            "symbol": "XAUUSD",
+            "trade_type": "BUY",
+            "quantity": 0.1,
+            "net_pnl": -20.0,
+            "strategy": "radar",
+            "result": "TP",
+        },
+    )
+    assert tp_res.status_code == 201
+
+    unclassified = await client.get(f"/api/v1/trades?account_id={account_id}&result=UNCLASSIFIED")
+    assert unclassified.status_code == 200
+    assert unclassified.json()["meta"]["total_count"] == 2
+    assert {t["result"] for t in unclassified.json()["data"]} == {"WIN", "LOSS"}
+
+    tp_filtered = await client.get(f"/api/v1/trades?account_id={account_id}&result=TP")
+    assert tp_filtered.status_code == 200
+    assert tp_filtered.json()["meta"]["total_count"] == 1
+    assert tp_filtered.json()["data"][0]["result"] == "TP"
+
+    for legacy_val in ("WIN", "LOSS", "BREAKEVEN"):
+        bad_res = await client.get(f"/api/v1/trades?account_id={account_id}&result={legacy_val}")
+        assert bad_res.status_code == 400
+
+    summary = (await client.get(f"/api/v1/analytics/summary?account_id={account_id}")).json()["data"]
+    assert summary["winning_trades"] == 1
+    assert summary["losing_trades"] == 2
+    assert summary["exit_result_counts"]["UNCLASSIFIED"] == 2
+    assert summary["exit_result_counts"]["TP"] == 1
 
 
 @pytest.mark.asyncio

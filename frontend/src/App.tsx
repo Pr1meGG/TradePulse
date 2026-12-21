@@ -117,6 +117,7 @@ const AppContent: React.FC = () => {
           }
           selectedTradeId={selectedTradeId}
           onSelectTrade={setSelectedTradeId}
+          preset={activeDestination === 'recent-trades' ? 'recent' : 'ledger'}
         />
       )}
       {activeDestination === 'imports' && <ImportsView />}

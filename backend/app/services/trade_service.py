@@ -3,14 +3,17 @@ import io
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ValidationException
 from app.core.trade_integrity import (
     EXIT_RESULTS,
+    dedupe_strategies,
     normalize_strategy,
+    not_legacy_placeholder_filter,
+    sanitize_trade_for_analytics,
 )
 from app.models.account import Account
 from app.models.annotation import TradeAnnotation
@@ -39,8 +42,28 @@ ALLOWED_SORT_FIELDS = frozenset(
     }
 )
 
+ALLOWED_RESULT_FILTERS = frozenset({*EXIT_RESULTS, "UNCLASSIFIED"})
+
+# Placeholder-sensitive fields: sort genuine values only (legacy placeholder rows sort as NULL).
+_PLACEHOLDER_SORT_FIELDS = frozenset(
+    {"symbol", "trade_type", "quantity", "duration_seconds"}
+)
+
+# Literal case-insensitive search aliases for canonical result buckets (independent of P&L sign).
+_RESULT_SEARCH_TERMS: dict[str, tuple[str, ...]] = {
+    "TP": ("tp",),
+    "SL": ("sl",),
+    "TRAILING_SL": ("trailing_sl", "trailing sl"),
+    "MANUAL_CLOSE": ("manual_close", "manual close"),
+    "UNCLASSIFIED": ("unclassified",),
+}
+
 # Spreadsheet formula trigger characters (CSV injection defense).
-_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _escape_like_literal(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _sanitize_csv_cell(value: object) -> object:
@@ -50,7 +73,10 @@ def _sanitize_csv_cell(value: object) -> object:
     prefixed); stored database values are never modified. Numeric columns
     pass through untouched, so ordinary negative numbers are not affected.
     """
-    if isinstance(value, str) and value.startswith(_CSV_FORMULA_PREFIXES):
+    if isinstance(value, str) and (
+        value.startswith(_CSV_FORMULA_PREFIXES)
+        or value.lstrip().startswith(_CSV_FORMULA_PREFIXES)
+    ):
         return f"'{value}"
     return value
 
@@ -115,51 +141,173 @@ class TradeService:
         return await TradeService.get_trade(db, trade.id)
 
     @staticmethod
-    async def get_trades(db: AsyncSession, params: TradeFilterParams) -> tuple[list[Trade], int]:
+    def _build_filtered_query(params: TradeFilterParams):
+        """Build the shared account-scoped filtered Trade query for ledger and CSV export."""
+        not_placeholder = not_legacy_placeholder_filter(Trade)
+        normalized_result_col = func.upper(func.trim(Trade.result))
+
         query = select(Trade).where(Trade.account_id == params.account_id)
 
-        # Filters
+        if params.exclude_demo:
+            query = query.where(Trade.is_demo.is_(False))
         if params.start_date:
             query = query.where(Trade.close_time >= params.start_date)
         if params.end_date:
             query = query.where(Trade.close_time <= params.end_date)
-        if params.symbol:
-            query = query.where(Trade.symbol == params.symbol.upper())
-        if params.trade_type:
-            query = query.where(Trade.trade_type == params.trade_type.upper())
-        if params.outcome:
-            outcome = params.outcome.upper()
-            if outcome == "WIN":
-                query = query.where(Trade.net_pnl > 0)
-            elif outcome == "LOSS":
-                query = query.where(Trade.net_pnl < 0)
-            elif outcome == "BREAKEVEN":
-                query = query.where(Trade.net_pnl == 0)
+        if params.symbol and params.symbol.strip():
+            query = query.where(
+                Trade.symbol == params.symbol.strip().upper(),
+                not_placeholder,
+            )
+        if params.trade_type and params.trade_type.strip():
+            query = query.where(
+                Trade.trade_type == params.trade_type.strip().upper(),
+                not_placeholder,
+            )
+        if params.result is not None and params.result.strip():
+            result_filter = params.result.strip().upper()
+            if result_filter not in ALLOWED_RESULT_FILTERS:
+                raise ValidationException(
+                    f"Invalid result '{params.result}'. Allowed values: {sorted(ALLOWED_RESULT_FILTERS)}"
+                )
+            if result_filter == "UNCLASSIFIED":
+                query = query.where(
+                    or_(
+                        Trade.result.is_(None),
+                        normalized_result_col.not_in(sorted(EXIT_RESULTS)),
+                    )
+                )
+            else:
+                query = query.where(
+                    Trade.result.is_not(None),
+                    normalized_result_col == result_filter,
+                )
 
-        if params.tag_id:
-            query = query.join(Trade.tags).where(Tag.id == params.tag_id)
+        strategy_filter = normalize_strategy(params.strategy)
+        if strategy_filter is not None:
+            query = query.where(
+                Trade.strategy.is_not(None),
+                func.lower(func.trim(Trade.strategy)) == strategy_filter.lower(),
+            )
 
-        if params.search:
-            pattern = f"%{params.search}%"
-            query = query.where((Trade.ticket.ilike(pattern)) | (Trade.symbol.ilike(pattern)))
+        if params.tag_id and params.tag_id.strip():
+            tag_id = params.tag_id.strip()
+            query = query.where(
+                Trade.tags.any(
+                    and_(Tag.id == tag_id, Tag.account_id == params.account_id)
+                )
+            )
 
-        # Count total matching
-        count_query = select(func.count()).select_from(query.subquery())
-        total_res = await db.execute(count_query)
-        total_count = total_res.scalar_one()
+        if params.search and params.search.strip():
+            search_text = params.search.strip()
+            search_lower = search_text.casefold()
+            pattern = f"%{_escape_like_literal(search_text)}%"
 
-        # Sorting (whitelisted; invalid values are a client error, not a fallback)
+            search_clauses = [
+                Trade.ticket.ilike(pattern, escape="\\"),
+                and_(
+                    Trade.symbol.is_not(None),
+                    Trade.symbol.ilike(pattern, escape="\\"),
+                    not_placeholder,
+                ),
+                and_(
+                    Trade.strategy.is_not(None),
+                    Trade.strategy.ilike(pattern, escape="\\"),
+                ),
+                and_(
+                    Trade.result.is_not(None),
+                    Trade.result.ilike(pattern, escape="\\"),
+                ),
+                Trade.annotation.has(
+                    or_(
+                        TradeAnnotation.notes.ilike(pattern, escape="\\"),
+                        TradeAnnotation.mistake_category.ilike(pattern, escape="\\"),
+                    )
+                ),
+                Trade.tags.any(
+                    and_(
+                        Tag.account_id == params.account_id,
+                        Tag.name.ilike(pattern, escape="\\"),
+                    )
+                ),
+            ]
+
+            for canonical_result, terms in _RESULT_SEARCH_TERMS.items():
+                if any(search_lower in term for term in terms):
+                    if canonical_result == "UNCLASSIFIED":
+                        search_clauses.append(
+                            or_(
+                                Trade.result.is_(None),
+                                normalized_result_col.not_in(sorted(EXIT_RESULTS)),
+                            )
+                        )
+                    else:
+                        search_clauses.append(
+                            and_(
+                                Trade.result.is_not(None),
+                                normalized_result_col == canonical_result,
+                            )
+                        )
+
+            query = query.where(or_(*search_clauses))
+
+        return query
+
+    @staticmethod
+    def _apply_sort(query, params: TradeFilterParams):
+        """Apply whitelisted sort with deterministic Trade.id tie-break."""
         if params.sort_by not in ALLOWED_SORT_FIELDS:
             raise ValidationException(
                 f"Invalid sort_by '{params.sort_by}'. Allowed values: {sorted(ALLOWED_SORT_FIELDS)}"
             )
-        sort_col = getattr(Trade, params.sort_by)
-        if params.sort_order.lower() == "asc":
-            query = query.order_by(sort_col.asc())
-        else:
-            query = query.order_by(sort_col.desc())
+        sort_order = params.sort_order.lower()
+        if sort_order not in {"asc", "desc"}:
+            raise ValidationException(
+                f"Invalid sort_order '{params.sort_order}'. Allowed values: ['asc', 'desc']"
+            )
 
-        # Pagination
+        sort_col = getattr(Trade, params.sort_by)
+        if params.sort_by in _PLACEHOLDER_SORT_FIELDS:
+            sort_expr = case((not_legacy_placeholder_filter(Trade), sort_col), else_=None)
+        else:
+            sort_expr = sort_col
+
+        if sort_order == "asc":
+            return query.order_by(sort_expr.asc(), Trade.id.asc())
+        return query.order_by(sort_expr.desc(), Trade.id.desc())
+
+    @staticmethod
+    async def get_account_strategies(
+        db: AsyncSession,
+        account_id: str,
+        exclude_demo: bool = False,
+    ) -> list[str]:
+        """Return trimmed, case-insensitively deduplicated strategies across all trades for an account."""
+        query = (
+            select(Trade.strategy)
+            .distinct()
+            .where(
+                Trade.account_id == account_id,
+                Trade.strategy.is_not(None),
+            )
+        )
+        if exclude_demo:
+            query = query.where(Trade.is_demo.is_(False))
+        query = query.order_by(Trade.strategy.asc())
+        result = await db.execute(query)
+        return dedupe_strategies(list(result.scalars().all()))
+
+    @staticmethod
+    async def get_trades(db: AsyncSession, params: TradeFilterParams) -> tuple[list[Trade], int]:
+        base_query = TradeService._build_filtered_query(params)
+
+        # Count total matching
+        count_query = select(func.count()).select_from(base_query.subquery())
+        total_res = await db.execute(count_query)
+        total_count = total_res.scalar_one()
+
+        # Sorting & pagination
+        query = TradeService._apply_sort(base_query, params)
         offset = (params.page - 1) * params.page_size
         query = (
             query.offset(offset)
@@ -340,27 +488,18 @@ class TradeService:
         return trade
 
     @staticmethod
-    async def export_trades_csv(db: AsyncSession, params: TradeFilterParams) -> str:
-        # Fetch all matching trades without pagination limit
-        query = select(Trade).where(Trade.account_id == params.account_id)
-        if params.start_date:
-            query = query.where(Trade.close_time >= params.start_date)
-        if params.end_date:
-            query = query.where(Trade.close_time <= params.end_date)
-        if params.symbol:
-            query = query.where(Trade.symbol == params.symbol.upper())
-        if params.trade_type:
-            query = query.where(Trade.trade_type == params.trade_type.upper())
-        if params.outcome:
-            outcome = params.outcome.upper()
-            if outcome == "WIN":
-                query = query.where(Trade.net_pnl > 0)
-            elif outcome == "LOSS":
-                query = query.where(Trade.net_pnl < 0)
-            elif outcome == "BREAKEVEN":
-                query = query.where(Trade.net_pnl == 0)
+    async def export_trades_csv(
+        db: AsyncSession,
+        params: TradeFilterParams,
+        *,
+        paginate: bool = False,
+    ) -> str:
+        query = TradeService._build_filtered_query(params)
+        query = TradeService._apply_sort(query, params)
+        if paginate:
+            offset = (params.page - 1) * params.page_size
+            query = query.offset(offset).limit(params.page_size)
 
-        query = query.order_by(Trade.close_time.asc())
         result = await db.execute(query)
         trades = result.scalars().all()
 
@@ -368,9 +507,12 @@ class TradeService:
         writer = csv.writer(output)
         writer.writerow(
             [
+                "ID",
                 "Ticket",
                 "Symbol",
                 "Type",
+                "Strategy",
+                "Result",
                 "Size",
                 "Open Time",
                 "Open Price",
@@ -387,12 +529,16 @@ class TradeService:
             ]
         )
 
-        for t in trades:
+        for raw_trade in trades:
+            t = sanitize_trade_for_analytics(raw_trade)
             writer.writerow(
                 [
-                    _sanitize_csv_cell(t.ticket),
+                    _sanitize_csv_cell(t.id or ""),
+                    _sanitize_csv_cell(t.ticket or ""),
                     _sanitize_csv_cell(t.symbol or ""),
-                    t.trade_type or "",
+                    _sanitize_csv_cell(t.trade_type or ""),
+                    _sanitize_csv_cell(t.strategy or ""),
+                    _sanitize_csv_cell(t.result or ""),
                     t.quantity if t.quantity is not None else "",
                     t.open_time.isoformat() if t.open_time else "",
                     t.open_price if t.open_price is not None else "",

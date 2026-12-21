@@ -69,13 +69,171 @@ const mockTrades: Trade[] = [
   },
 ];
 
+const sixFieldAndLegacyTrades: Trade[] = [
+  {
+    id: 'm-1',
+    account_id: 'acc-1',
+    import_batch_id: null,
+    ticket: 'MANUAL-1001',
+    source: 'MANUAL',
+    result: 'TP',
+    strategy: 'radar',
+    is_progress_eligible: true,
+    is_demo: false,
+    symbol: 'BTCUSD',
+    trade_type: 'BUY',
+    quantity: 0.25,
+    open_time: null,
+    open_price: null,
+    stop_loss: null,
+    take_profit: null,
+    close_time: '2026-05-01T10:00:00Z',
+    close_price: null,
+    duration_seconds: null,
+    commission: null,
+    taxes: null,
+    swap: null,
+    gross_pnl: null,
+    net_pnl: -15.5,
+    pnl_percentage: null,
+    pips: null,
+    created_at: '2026-05-01T10:00:00Z',
+    updated_at: '2026-05-01T10:00:00Z',
+    tags: [],
+    annotation: null,
+  },
+  {
+    id: 'm-2',
+    account_id: 'acc-1',
+    import_batch_id: null,
+    ticket: 'MANUAL-1002',
+    source: 'MANUAL',
+    result: 'SL',
+    strategy: 'ORB Scalp',
+    is_progress_eligible: true,
+    is_demo: false,
+    symbol: 'ETHUSD',
+    trade_type: 'SELL',
+    quantity: 0.5,
+    open_time: null,
+    open_price: null,
+    stop_loss: null,
+    take_profit: null,
+    close_time: '2026-05-01T11:00:00Z',
+    close_price: null,
+    duration_seconds: null,
+    commission: null,
+    taxes: null,
+    swap: null,
+    gross_pnl: null,
+    net_pnl: 40.0,
+    pnl_percentage: null,
+    pips: null,
+    created_at: '2026-05-01T11:00:00Z',
+    updated_at: '2026-05-01T11:00:00Z',
+    tags: [],
+    annotation: null,
+  },
+  {
+    id: 'm-3',
+    account_id: 'acc-1',
+    import_batch_id: null,
+    ticket: 'MANUAL-1003',
+    source: 'MANUAL',
+    result: 'TRAILING_SL',
+    strategy: 'radar',
+    is_progress_eligible: true,
+    is_demo: false,
+    symbol: 'SOLUSD',
+    trade_type: 'BUY',
+    quantity: 1,
+    open_time: null,
+    open_price: null,
+    stop_loss: null,
+    take_profit: null,
+    close_time: '2026-05-01T12:00:00Z',
+    close_price: null,
+    duration_seconds: null,
+    commission: null,
+    taxes: null,
+    swap: null,
+    gross_pnl: null,
+    net_pnl: 0,
+    pnl_percentage: null,
+    pips: null,
+    created_at: '2026-05-01T12:00:00Z',
+    updated_at: '2026-05-01T12:00:00Z',
+    tags: [],
+    annotation: null,
+  },
+  {
+    id: 'm-4',
+    account_id: 'acc-1',
+    import_batch_id: null,
+    ticket: 'MANUAL-1004',
+    source: 'MANUAL',
+    result: 'MANUAL_CLOSE',
+    strategy: 'London Fade',
+    is_progress_eligible: true,
+    is_demo: false,
+    symbol: 'GBPUSD',
+    trade_type: 'SELL',
+    quantity: 0.1,
+    open_time: null,
+    open_price: null,
+    stop_loss: null,
+    take_profit: null,
+    close_time: '2026-05-01T13:00:00Z',
+    close_price: null,
+    duration_seconds: null,
+    commission: null,
+    taxes: null,
+    swap: null,
+    gross_pnl: null,
+    net_pnl: 12.34,
+    pnl_percentage: null,
+    pips: null,
+    created_at: '2026-05-01T13:00:00Z',
+    updated_at: '2026-05-01T13:00:00Z',
+    tags: [],
+    annotation: null,
+  },
+  {
+    id: 'm-legacy',
+    account_id: 'acc-1',
+    import_batch_id: null,
+    ticket: 'MANUAL-LEGACY-1',
+    source: 'MANUAL',
+    result: 'WIN',
+    strategy: null,
+    is_progress_eligible: false,
+    is_demo: false,
+    symbol: null,
+    trade_type: null,
+    quantity: null,
+    open_time: null,
+    open_price: null,
+    stop_loss: null,
+    take_profit: null,
+    close_time: '2026-05-01T14:00:00Z',
+    close_price: null,
+    duration_seconds: null,
+    commission: null,
+    taxes: null,
+    swap: null,
+    gross_pnl: null,
+    net_pnl: 25.0,
+    pnl_percentage: null,
+    pips: null,
+    created_at: '2026-05-01T14:00:00Z',
+    updated_at: '2026-05-01T14:00:00Z',
+    tags: [],
+    annotation: null,
+  },
+];
+
 describe('TradeTable Component', () => {
   it('renders trades list with formatting and tags', () => {
-    const onSelectTrade = vi.fn();
-    const onSortChange = vi.fn();
-    const onPageChange = vi.fn();
-    const onPageSizeChange = vi.fn();
-
     render(
       <TradeTable
         trades={mockTrades}
@@ -86,24 +244,60 @@ describe('TradeTable Component', () => {
         sortOrder="desc"
         currency="USD"
         isLoading={false}
-        onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
-        onSortChange={onSortChange}
-        onSelectTrade={onSelectTrade}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onSortChange={vi.fn()}
+        onSelectTrade={vi.fn()}
       />
     );
 
-    // Verify symbols and tickets rendered (getAllByText since mobile view also renders them)
     expect(screen.getAllByText('XAUUSD').length).toBeGreaterThan(0);
     expect(screen.getAllByText('EURUSD').length).toBeGreaterThan(0);
     expect(screen.getAllByText('42095368').length).toBeGreaterThan(0);
-
-    // Verify P&L formatted with colors
     expect(screen.getAllByText('+₹30.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('-₹29.00').length).toBeGreaterThan(0);
-
-    // Verify Tag rendered
     expect(screen.getAllByText('Breakout').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Unclassified').length).toBeGreaterThan(0);
+  });
+
+  it('renders six-field manual exit badges, strategy chips, side, lots, signed P&L, and legacy unclassified placeholders', () => {
+    render(
+      <TradeTable
+        trades={sixFieldAndLegacyTrades}
+        totalCount={5}
+        currentPage={1}
+        pageSize={25}
+        sortBy="close_time"
+        sortOrder="desc"
+        currency="USD"
+        isLoading={false}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onSortChange={vi.fn()}
+        onSelectTrade={vi.fn()}
+      />
+    );
+
+    // Exit result badges & legacy unclassified
+    expect(screen.getAllByText('TP').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('SL').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Trailing SL').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Manual close').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Unclassified').length).toBeGreaterThan(0);
+
+    // Strategy chips & sides
+    expect(screen.getAllByText('radar').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ORB Scalp').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('London Fade').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('BUY').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('SELL').length).toBeGreaterThan(0);
+
+    // Signed P&L including opposite signs and zero in INR en-IN even with legacy currency prop
+    expect(screen.getAllByText('-₹15.50').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+₹40.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹0.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+₹12.34').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Unspecified Symbol').length).toBeGreaterThan(0);
   });
 
   it('triggers onSelectTrade when a row is clicked', () => {
@@ -125,33 +319,42 @@ describe('TradeTable Component', () => {
     );
 
     const firstTradeRow = screen.getAllByText('42095368')[0].closest('tr');
-    if (firstTradeRow) {
-      fireEvent.click(firstTradeRow);
-      expect(onSelectTrade).toHaveBeenCalledWith('t-1');
-    }
+    expect(firstTradeRow).not.toBeNull();
+    fireEvent.click(firstTradeRow!);
+    expect(onSelectTrade).toHaveBeenCalledWith('t-1');
   });
 
-  it('triggers onSortChange when header is clicked', () => {
+  it('triggers onSortChange when header is clicked and handles pagination controls', () => {
     const onSortChange = vi.fn();
+    const onPageChange = vi.fn();
+    const onPageSizeChange = vi.fn();
 
     render(
       <TradeTable
         trades={mockTrades}
-        totalCount={2}
-        currentPage={1}
+        totalCount={60}
+        currentPage={2}
         pageSize={25}
         sortBy="close_time"
         sortOrder="desc"
-        onPageChange={vi.fn()}
-        onPageSizeChange={vi.fn()}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
         onSortChange={onSortChange}
         onSelectTrade={vi.fn()}
       />
     );
 
-    const symbolHeader = screen.getByText(/Symbol/i);
-    fireEvent.click(symbolHeader);
+    fireEvent.click(screen.getByText(/Symbol/i));
     expect(onSortChange).toHaveBeenCalledWith('symbol');
+
+    fireEvent.click(screen.getByRole('button', { name: /Previous page/i }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Next page/i }));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '50' } });
+    expect(onPageSizeChange).toHaveBeenCalledWith(50);
   });
 
   it('displays empty state when no trades exist', () => {

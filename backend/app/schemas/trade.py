@@ -263,15 +263,16 @@ class TradeResponse(BaseModel):
 
 
 class TradeFilterParams(BaseModel):
-    exclude_demo: bool = False
     account_id: str
     start_date: datetime | None = None
     end_date: datetime | None = None
     symbol: str | None = None
     trade_type: str | None = None  # BUY, SELL
-    outcome: str | None = None  # WIN, LOSS, BREAKEVEN
-    tag_id: str | None = None
+    result: str | None = None  # TP, SL, TRAILING_SL, MANUAL_CLOSE, UNCLASSIFIED
+    strategy: str | None = None  # exact trimmed, case-insensitive match
+    tag_id: str | None = None  # account-scoped
     search: str | None = None
+    exclude_demo: bool = False
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=50, ge=1, le=500)
     sort_by: str = Field(default="close_time")
