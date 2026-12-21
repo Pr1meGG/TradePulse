@@ -8,20 +8,20 @@ from typing import Any
 class NormalizedTradeCandidate:
     row_number: int
     ticket: str
-    symbol: str
-    trade_type: str  # 'BUY' or 'SELL'
-    quantity: float
-    open_time: datetime
-    open_price: float
-    stop_loss: float
-    take_profit: float
-    close_time: datetime
-    close_price: float
-    duration_seconds: int
-    commission: float
-    taxes: float
-    gross_pnl: float
-    net_pnl: float
+    symbol: str | None
+    trade_type: str | None  # 'BUY' or 'SELL'
+    quantity: float | None
+    open_time: datetime | None
+    open_price: float | None
+    stop_loss: float | None
+    take_profit: float | None
+    close_time: datetime | None
+    close_price: float | None
+    duration_seconds: int | None
+    commission: float | None
+    taxes: float | None
+    gross_pnl: float | None
+    net_pnl: float | None
     swap: float | None = None
     notes: str | None = None
     pnl_percentage: float | None = None

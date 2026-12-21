@@ -174,8 +174,12 @@ class CustomJournalParser(BaseTradeParser):
                     raw_dir = (
                         str(row[2]).strip().lower() if len(row) > 2 and row[2] is not None else ""
                     )
-                    trade_type = "SELL" if "sell" in raw_dir or "short" in raw_dir else "BUY"
-                    symbol = "MANUAL_JOURNAL"
+                    trade_type: str | None = None
+                    if "sell" in raw_dir or "short" in raw_dir:
+                        trade_type = "SELL"
+                    elif "buy" in raw_dir or "long" in raw_dir:
+                        trade_type = "BUY"
+                    symbol = None
 
                     result_str = str(row[3]).strip() if len(row) > 3 and row[3] is not None else ""
                     note_str = str(row[5]).strip() if len(row) > 5 and row[5] is not None else ""
@@ -185,34 +189,33 @@ class CustomJournalParser(BaseTradeParser):
                         ticket=ticket,
                         symbol=symbol,
                         trade_type=trade_type,
-                        quantity=1.0,
-                        open_time=trade_date,
-                        open_price=1.0,
+                        quantity=None,
+                        open_time=None,
+                        open_price=None,
                         close_time=trade_date,
-                        close_price=1.0,
-                        gross_pnl=pnl,
+                        close_price=None,
+                        gross_pnl=None,
                         net_pnl=pnl,
+                        require_execution_fields=False,
                     )
-
-                    safe_time = trade_date or datetime.now()
 
                     candidate = NormalizedTradeCandidate(
                         row_number=row_idx,
                         ticket=ticket,
                         symbol=symbol,
                         trade_type=trade_type,
-                        quantity=1.0,
-                        open_time=safe_time,
-                        open_price=1.0,
-                        stop_loss=0.0,
-                        take_profit=0.0,
-                        close_time=safe_time,
-                        close_price=1.0,
-                        duration_seconds=0,
-                        commission=0.0,
-                        taxes=0.0,
+                        quantity=None,
+                        open_time=None,
+                        open_price=None,
+                        stop_loss=None,
+                        take_profit=None,
+                        close_time=trade_date,
+                        close_price=None,
+                        duration_seconds=None,
+                        commission=None,
+                        taxes=None,
                         swap=None,
-                        gross_pnl=pnl,
+                        gross_pnl=None,
                         net_pnl=pnl,
                         notes=combined_notes,
                         raw_payload={
@@ -258,15 +261,19 @@ class CustomJournalParser(BaseTradeParser):
                 raw_date = row[0].strip() if len(row) > 0 else ""
                 trade_date = ValueNormalizer.parse_datetime(raw_date, account_timezone)
                 pnl = (
-                    ValueNormalizer.parse_float(row[4], default=0.0)
+                    ValueNormalizer.parse_optional_float(row[4])
                     if len(row) > 4
-                    else ValueNormalizer.parse_float(row[2], default=0.0)
+                    else (ValueNormalizer.parse_optional_float(row[2]) if len(row) > 2 else None)
                 )
 
                 ticket = f"JRNL_CSV_{row_idx:04d}"
-                raw_dir = row[2].strip().lower() if len(row) > 2 else ""
-                trade_type = "SELL" if "sell" in raw_dir or "loss" in raw_dir else "BUY"
-                symbol = "MANUAL_JOURNAL"
+                raw_dir = row[2].strip().lower() if len(row) > 4 else ""
+                trade_type: str | None = None
+                if "sell" in raw_dir or "short" in raw_dir:
+                    trade_type = "SELL"
+                elif "buy" in raw_dir or "long" in raw_dir:
+                    trade_type = "BUY"
+                symbol = None
 
                 notes = row[3].strip() if len(row) > 3 else None
 
@@ -274,34 +281,33 @@ class CustomJournalParser(BaseTradeParser):
                     ticket=ticket,
                     symbol=symbol,
                     trade_type=trade_type,
-                    quantity=1.0,
-                    open_time=trade_date,
-                    open_price=1.0,
+                    quantity=None,
+                    open_time=None,
+                    open_price=None,
                     close_time=trade_date,
-                    close_price=1.0,
-                    gross_pnl=pnl,
+                    close_price=None,
+                    gross_pnl=None,
                     net_pnl=pnl,
+                    require_execution_fields=False,
                 )
-
-                safe_time = trade_date or datetime.now()
 
                 candidate = NormalizedTradeCandidate(
                     row_number=row_idx,
                     ticket=ticket,
                     symbol=symbol,
                     trade_type=trade_type,
-                    quantity=1.0,
-                    open_time=safe_time,
-                    open_price=1.0,
-                    stop_loss=0.0,
-                    take_profit=0.0,
-                    close_time=safe_time,
-                    close_price=1.0,
-                    duration_seconds=0,
-                    commission=0.0,
-                    taxes=0.0,
-                    swap=0.0,
-                    gross_pnl=pnl,
+                    quantity=None,
+                    open_time=None,
+                    open_price=None,
+                    stop_loss=None,
+                    take_profit=None,
+                    close_time=trade_date,
+                    close_price=None,
+                    duration_seconds=None,
+                    commission=None,
+                    taxes=None,
+                    swap=None,
+                    gross_pnl=None,
                     net_pnl=pnl,
                     notes=notes,
                     raw_payload={"row": row_idx, "raw": row},

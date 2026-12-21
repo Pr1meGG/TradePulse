@@ -1,113 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
 import { importsApi } from '../api/importsApi';
 import { accountsApi } from '../api/accountsApi';
-import type { ImportBatch, ImportPreviewResponse } from '../types/import';
+import type { ImportBatch, ImportCommitResponse, ImportPreviewResponse } from '../types/import';
 import { FileDropzone } from '../components/imports/FileDropzone';
 import { IngestionPreviewModal } from '../components/imports/IngestionPreviewModal';
 import { ImportHistoryTable } from '../components/imports/ImportHistoryTable';
+import { PlatformImportGuide } from '../components/imports/PlatformImportGuide';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { useToastStore } from '../stores/useToastStore';
-import { Plus, AlertCircle, Info, AlertTriangle, Trash2, FileSpreadsheet } from 'lucide-react';
+import { Plus, AlertCircle, AlertTriangle, Trash2, FileSpreadsheet } from 'lucide-react';
 import { formatDateTime } from '../utils/formatters';
 
 export const ImportsView: React.FC = () => {
   const { selectedAccountId, setCreateAccountModalOpen } = useAccountStore();
-  const { addToast } = useToastStore();
-  const queryClient = useQueryClient();
-
-  const [previewData, setPreviewData] = useState<ImportPreviewResponse | null>(null);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [batchToDelete, setBatchToDelete] = useState<ImportBatch | null>(null);
-
-  const { data: account } = useQuery({
-    queryKey: ['account', selectedAccountId],
-    queryFn: () => (selectedAccountId ? accountsApi.getAccount(selectedAccountId) : null),
-    enabled: !!selectedAccountId,
-  });
-
-  const { data: batches = [], isLoading: isBatchesLoading } = useQuery({
-    queryKey: ['imports', selectedAccountId],
-    queryFn: () => (selectedAccountId ? importsApi.getImportBatches(selectedAccountId) : []),
-    enabled: !!selectedAccountId,
-  });
-
-  const previewMutation = useMutation({
-    mutationFn: (file: File) => {
-      if (!selectedAccountId) throw new Error('No account selected');
-      return importsApi.previewImport(selectedAccountId, file);
-    },
-    onSuccess: (data) => {
-      setPreviewData(data);
-      setIsPreviewOpen(true);
-    },
-    onError: (err: any) => {
-      addToast({
-        title: 'Preview Failed',
-        description: err.response?.data?.error?.message || err.message,
-        type: 'error',
-      });
-    },
-  });
-
-  const commitMutation = useMutation({
-    mutationFn: (batchId: string) => {
-      if (!selectedAccountId) throw new Error('No account selected');
-      return importsApi.commitImport(batchId, selectedAccountId);
-    },
-    onSuccess: (data) => {
-      setIsPreviewOpen(false);
-      setPreviewData(null);
-      queryClient.invalidateQueries({ queryKey: ['imports', selectedAccountId] });
-      queryClient.invalidateQueries({ queryKey: ['trades'] });
-      queryClient.invalidateQueries({ queryKey: ['analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['account', selectedAccountId] });
-
-      addToast({
-        title: 'Import Successful',
-        description: `Ingested ${data.imported_count} new trades (${data.skipped_duplicate_count} duplicates skipped).`,
-        type: 'success',
-      });
-    },
-    onError: (err: any) => {
-      addToast({
-        title: 'Commit Failed',
-        description: err.response?.data?.error?.message || err.message,
-        type: 'error',
-      });
-    },
-  });
-
-  const rollbackMutation = useMutation({
-    mutationFn: (batch: ImportBatch) => {
-      if (!selectedAccountId) throw new Error('No account selected');
-      return importsApi.deleteImportBatch(batch.id, selectedAccountId);
-    },
-    onSuccess: (data) => {
-      const filename = batchToDelete?.filename || 'Batch';
-      setBatchToDelete(null);
-      queryClient.invalidateQueries({ queryKey: ['imports', selectedAccountId] });
-      queryClient.invalidateQueries({ queryKey: ['trades'] });
-      queryClient.invalidateQueries({ queryKey: ['analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['account', selectedAccountId] });
-
-      addToast({
-        title: 'Import Rolled Back',
-        description: `Batch "${filename}" and its ${data.deleted_trades_count} trades were permanently removed.`,
-        type: 'success',
-      });
-    },
-    onError: (err: any) => {
-      addToast({
-        title: 'Rollback Failed',
-        description: err.response?.data?.error?.message || err.message,
-        type: 'error',
-      });
-    },
-  });
-
   if (!selectedAccountId) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 space-y-4">
@@ -127,15 +35,132 @@ export const ImportsView: React.FC = () => {
       </div>
     );
   }
+  return <AccountImports key={selectedAccountId} accountId={selectedAccountId} />;
+};
+
+const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
+  const { addToast } = useToastStore();
+  const queryClient = useQueryClient();
+  const fileButtonRef = useRef<HTMLButtonElement>(null);
+  const activeRequest = useRef<'preview' | 'commit' | null>(null);
+  const selectionVersion = useRef(0);
+
+  const [review, setReview] = useState<ImportPreviewResponse | null>(null);
+  const [result, setResult] = useState<ImportCommitResponse | null>(null);
+  const [batchToDelete, setBatchToDelete] = useState<ImportBatch | null>(null);
+
+  useEffect(() => useAccountStore.subscribe((current, previous) => {
+    if (current.selectedAccountId === previous.selectedAccountId) return;
+    selectionVersion.current += 1;
+    setReview(null);
+    setResult(null);
+    setBatchToDelete(null);
+  }), []);
+
+  const isCurrentSelection = (version: number) =>
+    selectionVersion.current === version && useAccountStore.getState().selectedAccountId === accountId;
+
+  const { data: account } = useQuery({
+    queryKey: ['account', accountId],
+    queryFn: () => accountsApi.getAccount(accountId),
+  });
+
+  const { data: batches = [], isLoading: isBatchesLoading } = useQuery({
+    queryKey: ['imports', accountId],
+    queryFn: () => importsApi.getImportBatches(accountId),
+  });
+
+  const previewMutation = useMutation({
+    mutationFn: ({ file, accountId: targetId }: { file: File; accountId: string }) =>
+      importsApi.previewImport(targetId, file),
+    onSettled: () => { activeRequest.current = null; },
+  });
+
+  const commitMutation = useMutation({
+    mutationFn: ({ batchId, accountId: targetId }: { batchId: string; accountId: string }) =>
+      importsApi.commitImport(batchId, targetId),
+    onSuccess: (_, { accountId: targetId }) => {
+      queryClient.invalidateQueries({ queryKey: ['imports', targetId] });
+      queryClient.invalidateQueries({ queryKey: ['trades'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+      queryClient.invalidateQueries({ queryKey: ['account', targetId] });
+    },
+    onSettled: () => { activeRequest.current = null; },
+  });
+
+  const rollbackMutation = useMutation({
+    mutationFn: (batch: ImportBatch) => {
+      return importsApi.deleteImportBatch(batch.id, accountId);
+    },
+    onSuccess: (data) => {
+      const filename = batchToDelete?.filename || 'Batch';
+      setBatchToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ['imports', accountId] });
+      queryClient.invalidateQueries({ queryKey: ['trades'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+      queryClient.invalidateQueries({ queryKey: ['account', accountId] });
+
+      addToast({
+        title: 'Import Rolled Back',
+        description: `Batch "${filename}" and its ${data.deleted_trades_count} trades were permanently removed.`,
+        type: 'success',
+      });
+    },
+    onError: (err: any) => {
+      addToast({
+        title: 'Rollback Failed',
+        description: err.response?.data?.error?.message || err.message,
+        type: 'error',
+      });
+    },
+  });
 
   const handleFileSelect = (file: File) => {
-    previewMutation.mutate(file);
+    const version = selectionVersion.current;
+    if (!isCurrentSelection(version) || activeRequest.current || previewMutation.isPending || review) return;
+
+    activeRequest.current = 'preview';
+    previewMutation.mutate({ file, accountId }, {
+      onSuccess: (data) => {
+        if (isCurrentSelection(version)) setReview(data);
+      },
+      onError: (err: any) => {
+        if (!isCurrentSelection(version)) return;
+        addToast({
+          title: 'Preview Failed',
+          description: err.response?.data?.error?.message || err.message,
+          type: 'error',
+        });
+      },
+    });
   };
 
   const handleConfirmCommit = () => {
-    if (previewData) {
-      commitMutation.mutate(previewData.batch_id);
-    }
+    const version = selectionVersion.current;
+    if (!isCurrentSelection(version) || activeRequest.current || commitMutation.isPending) return;
+    if (!review || result || review.valid_rows <= 0) return;
+
+    activeRequest.current = 'commit';
+    commitMutation.mutate({ batchId: review.batch_id, accountId }, {
+      onSuccess: (data) => {
+        if (isCurrentSelection(version)) setResult(data);
+      },
+      onError: (err: any) => {
+        if (!isCurrentSelection(version)) return;
+        addToast({
+          title: 'Commit Failed',
+          description: err.response?.data?.error?.message || err.message,
+          type: 'error',
+        });
+      },
+    });
+  };
+
+  const returnToUpload = () => {
+    if (activeRequest.current === 'commit' || commitMutation.isPending) return;
+    setReview(null);
+    setResult(null);
+    fileButtonRef.current?.focus();
   };
 
   const handleConfirmRollback = () => {
@@ -145,44 +170,25 @@ export const ImportsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#1E2638]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
-              Trade Ingestion Pipeline
-            </h1>
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#161D2E] text-slate-400 border border-[#1E2638]">
-              Target: {account?.name || 'Active Book'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Deterministic multi-stage file upload, normalization, duplicate detection, and persistence
-          </p>
+    <div className="min-w-0 space-y-6">
+      <header className="space-y-2 border-b border-[#1E2638] pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-bold tracking-tight text-slate-100">Trade Ingestion Pipeline</h1>
+          <span className="min-w-0 max-w-full break-words rounded border border-[#1E2638] bg-[#161D2E] px-2 py-0.5 text-xs text-slate-300">
+            Target: {account?.name || accountId}
+          </span>
         </div>
-      </div>
+        <p className="text-sm text-slate-400">
+          Manual entry (+ Trade) is the primary workflow today. You can also import closed trades from MT4/MT5 or custom journal .xlsx / .csv exports.
+        </p>
+      </header>
 
-      {/* Pipeline Information Banner */}
-      <div className="p-4 rounded-xl bg-[#0F1420] border border-[#1E2638] flex items-start gap-3 text-xs text-slate-300">
-        <Info className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <strong className="font-semibold text-slate-100 block">
-            Institutional Ingestion Guarantee
-          </strong>
-          <p className="text-slate-400 leading-relaxed">
-            All trade records are validated row-by-row before committing. Duplicate ticket IDs are automatically detected and skipped to preserve financial data integrity. Timezones and broker timestamps are normalized using the account's source timezone ({account?.source_timezone || 'UTC'}).
-          </p>
-        </div>
-      </div>
-
-      {/* File Dropzone */}
       <FileDropzone
         onFileSelect={handleFileSelect}
         isLoading={previewMutation.isPending}
+        selectButtonRef={fileButtonRef}
       />
 
-      {/* Import History Table */}
       <ImportHistoryTable
         batches={batches}
         isLoading={isBatchesLoading}
@@ -190,17 +196,18 @@ export const ImportsView: React.FC = () => {
         deletingBatchId={rollbackMutation.isPending && batchToDelete ? batchToDelete.id : null}
       />
 
-      {/* Ingestion Preview Modal */}
+      <PlatformImportGuide />
+
       <IngestionPreviewModal
-        preview={previewData}
-        isOpen={isPreviewOpen}
+        preview={review}
+        result={result}
+        isOpen={!!review}
         isCommitting={commitMutation.isPending}
-        currency={account?.currency || 'USD'}
+        currency="INR"
+        accountName={account?.name || accountId}
+        sourceTimezone={account?.source_timezone}
         onConfirm={handleConfirmCommit}
-        onClose={() => {
-          setIsPreviewOpen(false);
-          setPreviewData(null);
-        }}
+        onClose={returnToUpload}
       />
 
       {/* Undo Import Confirmation Modal */}

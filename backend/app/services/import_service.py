@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import IngestionException, NotFoundException, ValidationException
+from app.core.trade_integrity import is_legacy_custom_journal_placeholder
 from app.ingestion.detector import ParserDetector
 from app.models.account import Account
 from app.models.import_batch import ImportBatch
@@ -64,18 +65,41 @@ class ImportService:
             select(Trade.ticket).where(Trade.account_id == account_id)
         )
         existing_tickets = set(existing_tickets_res.scalars().all())
+        seen_tickets = set(existing_tickets)
 
+        valid_count = 0
         duplicate_count = 0
+        invalid_count = 0
         preview_records: list[RawRecordPreview] = []
         sample_errors: list[dict] = []
+        row_errors_by_index: list[list[str]] = []
 
         for candidate in parse_result.candidates:
-            is_dup = candidate.ticket in existing_tickets
-            if is_dup:
+            is_dup = False
+            row_errors = list(candidate.validation_errors)
+
+            if not candidate.is_valid:
+                invalid_count += 1
+            elif not candidate.ticket:
+                invalid_count += 1
+                row_errors.append("Ticket identifier is missing or empty")
+                candidate.is_valid = False
+            elif candidate.ticket in seen_tickets:
+                is_dup = True
                 duplicate_count += 1
-                candidate.validation_errors.append(
-                    f"Ticket '{candidate.ticket}' already exists in this account"
-                )
+                if candidate.ticket in existing_tickets:
+                    row_errors.append(
+                        f"Ticket '{candidate.ticket}' already exists in this account"
+                    )
+                else:
+                    row_errors.append(
+                        f"Duplicate ticket '{candidate.ticket}' within this file"
+                    )
+            else:
+                seen_tickets.add(candidate.ticket)
+                valid_count += 1
+
+            row_errors_by_index.append(row_errors)
 
             if len(preview_records) < 50:
                 preview_records.append(
@@ -86,16 +110,19 @@ class ImportService:
                         trade_type=candidate.trade_type,
                         quantity=candidate.quantity,
                         open_time=candidate.open_time,
+                        open_price=candidate.open_price,
                         close_time=candidate.close_time,
+                        close_price=candidate.close_price,
                         net_pnl=candidate.net_pnl,
                         is_valid=candidate.is_valid and not is_dup,
-                        validation_errors=candidate.validation_errors,
+                        is_duplicate=is_dup,
+                        validation_errors=row_errors,
                     )
                 )
 
-            if candidate.validation_errors and len(sample_errors) < 10:
+            if row_errors and len(sample_errors) < 10:
                 sample_errors.append(
-                    {"row": candidate.row_number, "error": "; ".join(candidate.validation_errors)}
+                    {"row": candidate.row_number, "error": "; ".join(row_errors)}
                 )
 
         # Create staged ImportBatch record in PREVIEW status
@@ -105,9 +132,9 @@ class ImportService:
             file_hash=file_hash,
             parser_type=parse_result.parser_type,
             total_rows=parse_result.total_rows,
-            valid_rows=max(0, parse_result.valid_rows - duplicate_count),
+            valid_rows=valid_count,
             duplicate_rows=duplicate_count,
-            invalid_rows=parse_result.invalid_rows,
+            invalid_rows=invalid_count,
             status="PREVIEW",
             error_summary={"errors": parse_result.errors, "warnings": parse_result.warnings},
         )
@@ -115,7 +142,7 @@ class ImportService:
         await db.flush()
 
         # Save raw import records for auditing
-        for candidate in parse_result.candidates:
+        for candidate, row_errors in zip(parse_result.candidates, row_errors_by_index):
             raw_rec = RawImportRecord(
                 batch_id=batch.id,
                 row_number=candidate.row_number,
@@ -126,11 +153,15 @@ class ImportService:
                         "symbol": candidate.symbol,
                         "trade_type": candidate.trade_type,
                         "quantity": candidate.quantity,
-                        "open_time": candidate.open_time.isoformat(),
+                        "open_time": candidate.open_time.isoformat()
+                        if candidate.open_time
+                        else None,
                         "open_price": candidate.open_price,
                         "stop_loss": candidate.stop_loss,
                         "take_profit": candidate.take_profit,
-                        "close_time": candidate.close_time.isoformat(),
+                        "close_time": candidate.close_time.isoformat()
+                        if candidate.close_time
+                        else None,
                         "close_price": candidate.close_price,
                         "duration_seconds": candidate.duration_seconds,
                         "commission": candidate.commission,
@@ -142,7 +173,7 @@ class ImportService:
                     },
                 },
                 is_valid=candidate.is_valid,
-                validation_errors=candidate.validation_errors,
+                validation_errors=row_errors,
             )
             db.add(raw_rec)
 
@@ -156,7 +187,7 @@ class ImportService:
             total_rows=parse_result.total_rows,
             valid_rows=batch.valid_rows,
             duplicate_rows=duplicate_count,
-            invalid_rows=parse_result.invalid_rows,
+            invalid_rows=invalid_count,
             preview_trades=preview_records,
             warnings=warnings,
             sample_errors=sample_errors,
@@ -207,9 +238,58 @@ class ImportService:
                 continue
 
             ticket = parsed.get("ticket")
-            if not ticket or ticket in existing_tickets:
+            if not ticket:
+                failed_count += 1
+                continue
+            if ticket in existing_tickets:
                 duplicate_count += 1
                 continue
+
+            raw_close_time = parsed.get("close_time")
+            raw_net_pnl = parsed.get("net_pnl")
+            if not raw_close_time or raw_net_pnl is None:
+                failed_count += 1
+                continue
+
+            raw_open_time = parsed.get("open_time")
+            open_time = datetime.fromisoformat(raw_open_time) if raw_open_time else None
+            close_time = datetime.fromisoformat(raw_close_time)
+
+            raw_symbol = parsed.get("symbol")
+            raw_trade_type = parsed.get("trade_type")
+            raw_quantity = parsed.get("quantity")
+            raw_open_price = parsed.get("open_price")
+            raw_close_price = parsed.get("close_price")
+
+            if is_legacy_custom_journal_placeholder(
+                symbol=raw_symbol,
+                ticket=ticket,
+                source="IMPORT",
+                quantity=raw_quantity,
+                open_price=raw_open_price,
+                close_price=raw_close_price,
+            ):
+                raw_symbol = None
+                raw_trade_type = None
+                raw_quantity = None
+                open_time = None
+                raw_open_price = None
+                raw_stop_loss = None
+                raw_take_profit = None
+                raw_close_price = None
+                raw_duration_seconds = None
+                raw_commission = None
+                raw_taxes = None
+                raw_swap = None
+                raw_gross_pnl = None
+            else:
+                raw_stop_loss = parsed.get("stop_loss")
+                raw_take_profit = parsed.get("take_profit")
+                raw_duration_seconds = parsed.get("duration_seconds")
+                raw_commission = parsed.get("commission")
+                raw_taxes = parsed.get("taxes")
+                raw_swap = parsed.get("swap")
+                raw_gross_pnl = parsed.get("gross_pnl")
 
             existing_tickets.add(ticket)
 
@@ -218,21 +298,24 @@ class ImportService:
                 account_id=batch.account_id,
                 import_batch_id=batch.id,
                 ticket=ticket,
-                symbol=parsed.get("symbol", "UNKNOWN"),
-                trade_type=parsed.get("trade_type", "BUY"),
-                quantity=parsed.get("quantity", 0.0),
-                open_time=datetime.fromisoformat(parsed.get("open_time")),
-                open_price=parsed.get("open_price", 0.0),
-                stop_loss=parsed.get("stop_loss", 0.0),
-                take_profit=parsed.get("take_profit", 0.0),
-                close_time=datetime.fromisoformat(parsed.get("close_time")),
-                close_price=parsed.get("close_price", 0.0),
-                duration_seconds=parsed.get("duration_seconds", 0),
-                commission=parsed.get("commission", 0.0),
-                taxes=parsed.get("taxes", 0.0),
-                swap=parsed.get("swap"),
-                gross_pnl=parsed.get("gross_pnl", 0.0),
-                net_pnl=parsed.get("net_pnl", 0.0),
+                source="IMPORT",
+                is_progress_eligible=False,
+                is_demo=False,
+                symbol=raw_symbol,
+                trade_type=raw_trade_type,
+                quantity=raw_quantity,
+                open_time=open_time,
+                open_price=raw_open_price,
+                stop_loss=raw_stop_loss,
+                take_profit=raw_take_profit,
+                close_time=close_time,
+                close_price=raw_close_price,
+                duration_seconds=raw_duration_seconds,
+                commission=raw_commission,
+                taxes=raw_taxes,
+                swap=raw_swap,
+                gross_pnl=raw_gross_pnl,
+                net_pnl=raw_net_pnl,
             )
             db.add(trade)
             imported_count += 1

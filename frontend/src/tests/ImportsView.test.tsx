@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ImportsView } from '../views/ImportsView';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -6,7 +6,7 @@ import { importsApi } from '../api/importsApi';
 import { accountsApi } from '../api/accountsApi';
 import { useAccountStore } from '../stores/useAccountStore';
 import { useToastStore } from '../stores/useToastStore';
-import type { ImportBatch } from '../types/import';
+import type { ImportBatch, ImportPreviewResponse } from '../types/import';
 
 vi.mock('../api/importsApi', () => ({
   importsApi: {
@@ -77,6 +77,32 @@ describe('ImportsView - P2 Import Rollback & Deletion', () => {
         <ImportsView />
       </QueryClientProvider>
     );
+
+  it('discards a pending preview when the active account changes', async () => {
+    let resolvePreview!: (preview: ImportPreviewResponse) => void;
+    const pendingPreview = new Promise<ImportPreviewResponse>((resolve) => {
+      resolvePreview = resolve;
+    });
+    vi.mocked(importsApi.previewImport).mockReturnValueOnce(pendingPreview);
+
+    const { container } = renderView();
+    const file = new File(['synthetic'], 'synthetic-trades.csv', { type: 'text/csv' });
+    const input = container.querySelector('input[type="file"]');
+    expect(input).toBeInTheDocument();
+    fireEvent.change(input!, { target: { files: [file] } });
+    await waitFor(() => expect(importsApi.previewImport).toHaveBeenCalledWith('acc-1', file));
+
+    act(() => useAccountStore.setState({ selectedAccountId: 'acc-2' }));
+    await act(async () => {
+      resolvePreview({
+        batch_id: 'previous-book-preview', filename: file.name, parser_type: 'MT4/MT5 CSV Parser',
+        total_rows: 1, valid_rows: 1, duplicate_rows: 0, invalid_rows: 0,
+        preview_trades: [], warnings: [], sample_errors: [],
+      });
+      await pendingPreview;
+    });
+    expect(screen.queryByRole('dialog', { name: /Ingestion Preview/ })).not.toBeInTheDocument();
+  });
 
   it('1. Undo Import action button renders in the import history table for each batch', async () => {
     renderView();

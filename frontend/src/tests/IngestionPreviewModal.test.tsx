@@ -45,7 +45,7 @@ describe('IngestionPreviewModal Component', () => {
       />
     );
 
-    expect(screen.getByText(/Ingestion Preview: synthetic-trades\.xlsx/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Ingestion Preview: synthetic-trades.xlsx' })).toBeInTheDocument();
     expect(screen.getAllByText('135').length).toBeGreaterThan(0);
     expect(screen.getByText('Confirm & Ingest 135 Trades')).toBeInTheDocument();
     expect(screen.getByText('XAUUSD')).toBeInTheDocument();
@@ -93,5 +93,48 @@ describe('IngestionPreviewModal Component', () => {
 
     expect(screen.getByText('All trades already imported')).toBeInTheDocument();
     expect(screen.getByText(/All 135 trade tickets in this file are already saved/i)).toBeInTheDocument();
+  });
+
+  it('shows all four row counts and a sample invalid row reason', () => {
+    const mixed: ImportPreviewResponse = {
+      ...mockPreview,
+      total_rows: 5,
+      valid_rows: 2,
+      duplicate_rows: 1,
+      invalid_rows: 2,
+      sample_errors: [{ row: 7, error: 'Missing close time' }],
+    };
+    render(<IngestionPreviewModal preview={mixed} isOpen isCommitting={false} currency="USD" onConfirm={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('Valid trades')).toBeInTheDocument();
+    expect(screen.getByText('Duplicate rows')).toBeInTheDocument();
+    expect(screen.getByText('Invalid rows')).toBeInTheDocument();
+    expect(screen.getByText('Total rows')).toBeInTheDocument();
+    expect(screen.getByText(/Row 7/i)).toBeInTheDocument();
+    expect(screen.getByText(/Missing close time/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm & Ingest 2 Trades' })).toBeEnabled();
+  });
+
+  it.each([3, 0])('disables commit with zero valid trades and %i total rows', (totalRows) => {
+    const onConfirm = vi.fn();
+    const preview = { ...mockPreview, preview_trades: [], total_rows: totalRows, valid_rows: 0, invalid_rows: totalRows };
+    render(<IngestionPreviewModal preview={preview} isOpen isCommitting={false} onConfirm={onConfirm} onClose={vi.fn()} />);
+    const confirm = screen.getByRole('button', { name: 'Commit Import' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('blocks dismissal and repeated confirmation while importing', () => {
+    const onClose = vi.fn();
+    const onConfirm = vi.fn();
+    render(<IngestionPreviewModal preview={mockPreview} isOpen isCommitting onConfirm={onConfirm} onClose={onClose} />);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close modal' })).toBeDisabled();
+    const confirm = screen.getByRole('button', { name: 'Importing trades…' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });
