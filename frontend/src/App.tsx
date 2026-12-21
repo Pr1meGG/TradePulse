@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useAccountStore } from './stores/useAccountStore';
 import { accountsApi } from './api/accountsApi';
 import { AppLayout } from './components/layout/AppLayout';
-import { ToastContainer } from './components/ui/ToastContainer';
-import { CreateAccountModal } from './components/account/CreateAccountModal';
+import type { NavDestination, NavNavigateOptions } from './components/layout/navigation';
 import { DashboardView } from './views/DashboardView';
 import { TradesView } from './views/TradesView';
 import { ImportsView } from './views/ImportsView';
@@ -23,8 +22,13 @@ const queryClient = new QueryClient({
 });
 
 const AppContent: React.FC = () => {
-  const [activeView, setActiveView] = useState<'dashboard' | 'trades' | 'imports' | 'analytics' | 'tags' | 'settings'>('dashboard');
-  const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
+  const [activeDestination, setActiveDestination] = useState<NavDestination>('dashboard');
+  const [overviewResetKey, setOverviewResetKey] = useState(0);
+  const [recentTradesResetKey, setRecentTradesResetKey] = useState(0);
+  const [selectedTrade, setSelectedTrade] = useState<{
+    accountId: string;
+    tradeId: string;
+  } | null>(null);
 
   const { selectedAccountId, setSelectedAccountId } = useAccountStore();
 
@@ -42,34 +46,96 @@ const AppContent: React.FC = () => {
     }
   }, [accounts, selectedAccountId, setSelectedAccountId]);
 
+  const selectedTradeId =
+    selectedTrade && selectedAccountId && selectedTrade.accountId === selectedAccountId
+      ? selectedTrade.tradeId
+      : null;
+
+  const setSelectedTradeId = (tradeId: string | null) => {
+    setSelectedTrade(
+      tradeId && selectedAccountId ? { accountId: selectedAccountId, tradeId } : null
+    );
+  };
+
+  const handleNavigate = (destination: NavDestination | string, _options?: NavNavigateOptions) => {
+    let next: NavDestination;
+    if (
+      destination === 'dashboard' ||
+      destination === 'trades' ||
+      destination === 'analytics' ||
+      destination === 'imports' ||
+      destination === 'performance' ||
+      destination === 'distribution' ||
+      destination === 'recent-trades' ||
+      destination === 'strategies' ||
+      destination === 'tags' ||
+      destination === 'settings'
+    ) {
+      next = destination;
+    } else {
+      next = 'dashboard';
+    }
+
+    if (next === 'dashboard') {
+      setSelectedTradeId(null);
+      setOverviewResetKey((k) => k + 1);
+    }
+
+    if (next === 'recent-trades') {
+      setSelectedTradeId(null);
+      setRecentTradesResetKey((k) => k + 1);
+    }
+
+    setActiveDestination(next);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
   const handleSelectTrade = (tradeId: string | null) => {
     setSelectedTradeId(tradeId);
-    if (tradeId && activeView !== 'trades') {
-      setActiveView('trades');
+    if (tradeId && activeDestination !== 'trades' && activeDestination !== 'recent-trades') {
+      setActiveDestination('trades');
     }
   };
 
   return (
-    <AppLayout activeView={activeView} onNavigate={(view) => setActiveView(view as any)}>
-      {activeView === 'dashboard' && (
+    <AppLayout activeDestination={activeDestination} onNavigate={handleNavigate}>
+      {activeDestination === 'dashboard' && (
         <DashboardView
-          onNavigate={(v) => setActiveView(v as any)}
+          key={`dashboard-overview-${overviewResetKey}`}
+          onNavigate={handleNavigate}
           onSelectTrade={handleSelectTrade}
         />
       )}
-      {activeView === 'trades' && (
+      {(activeDestination === 'trades' || activeDestination === 'recent-trades') && (
         <TradesView
+          key={
+            activeDestination === 'recent-trades'
+              ? `trades-recent-${recentTradesResetKey}-${selectedAccountId || ''}`
+              : `trades-ledger-${selectedAccountId || ''}`
+          }
           selectedTradeId={selectedTradeId}
           onSelectTrade={setSelectedTradeId}
         />
       )}
-      {activeView === 'imports' && <ImportsView />}
-      {activeView === 'analytics' && <AnalyticsView />}
-      {activeView === 'tags' && <TagsView />}
-      {activeView === 'settings' && <SettingsView />}
-
-      <CreateAccountModal />
-      <ToastContainer />
+      {activeDestination === 'imports' && <ImportsView />}
+      {activeDestination === 'analytics' && (
+        <AnalyticsView key="analytics-all" />
+      )}
+      {activeDestination === 'performance' && (
+        <AnalyticsView key="analytics-performance" />
+      )}
+      {activeDestination === 'distribution' && (
+        <AnalyticsView key="analytics-distribution" />
+      )}
+      {activeDestination === 'strategies' && (
+        <AnalyticsView key="analytics-strategies" />
+      )}
+      {activeDestination === 'tags' && (
+        <TagsView onBackToSettings={() => handleNavigate('settings')} />
+      )}
+      {activeDestination === 'settings' && <SettingsView onNavigate={handleNavigate} />}
     </AppLayout>
   );
 };

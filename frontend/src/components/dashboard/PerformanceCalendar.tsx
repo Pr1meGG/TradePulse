@@ -15,11 +15,12 @@ interface PerformanceCalendarProps {
 
 export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
   accountId,
-  currency = 'USD',
+  currency = 'INR',
   onSelectDay,
 }) => {
-  const [currentYear, setCurrentYear] = useState<number>(2025);
-  const [currentMonth, setCurrentMonth] = useState<number>(5);
+  const now = new Date();
+  const [currentYear, setCurrentYear] = useState<number>(now.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState<number>(now.getMonth() + 1);
 
   const { data: days = [] } = useQuery({
     queryKey: ['analytics', 'calendar', accountId, currentYear, currentMonth],
@@ -79,8 +80,9 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
         title="Performance Calendar"
         subtitle="Daily realized P&L and trade distribution"
         icon={<CalendarIcon className="w-4 h-4" />}
+        className="flex-wrap"
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
@@ -89,7 +91,7 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <span className="text-xs font-semibold text-slate-100 min-w-[110px] text-center font-mono">
+            <span className="text-xs font-semibold text-slate-100 min-w-[96px] text-center font-mono">
               {monthNames[currentMonth - 1]} {currentYear}
             </span>
             <Button
@@ -149,7 +151,7 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
         {Array.from({ length: firstDayIndex }).map((_, i) => (
           <div
             key={`empty-${i}`}
-            className="h-16 rounded-lg bg-[#0A0E17]/40 border border-transparent"
+            className="h-12 sm:h-16 rounded-lg bg-[#0A0E17]/40 border border-transparent"
           />
         ))}
 
@@ -178,7 +180,7 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
             <div
               key={dateStr}
               onClick={() => hasTrades && onSelectDay?.(dateStr)}
-              className={`h-16 rounded-lg border p-1.5 flex flex-col justify-between text-left transition ${
+              className={`h-12 sm:h-16 min-w-0 rounded-lg border p-1 sm:p-1.5 flex flex-col justify-between text-left transition ${
                 hasTrades ? 'cursor-pointer' : ''
               } ${cellStyle}`}
               title={
@@ -200,7 +202,7 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
 
               {hasTrades ? (
                 <div
-                  className={`text-[11px] font-bold font-mono truncate ${
+                  className={`text-[9px] sm:text-[11px] font-bold font-mono truncate ${
                     isWin ? 'text-emerald-400' : isLoss ? 'text-rose-400' : 'text-slate-300'
                   }`}
                 >

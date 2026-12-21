@@ -7,7 +7,7 @@ class AccountCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     broker: str | None = Field(None, max_length=100)
     account_number: str | None = Field(None, max_length=100)
-    currency: str = Field(default="USD", max_length=10)
+    currency: str = Field(default="INR", max_length=10)
     source_timezone: str = Field(default="UTC", max_length=50)
     initial_balance: float | None = Field(None, ge=0)
 

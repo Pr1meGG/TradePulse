@@ -1,19 +1,8 @@
 import React from 'react';
 import type { AnalyticsSummary } from '../../types/analytics';
-import { Card } from '../ui/Card';
 import { Skeleton } from '../ui/Skeleton';
 import { formatCurrency, formatPercent, formatNumber } from '../../utils/formatters';
-import { useAccountStore } from '../../stores/useAccountStore';
-import {
-  TrendingUp,
-  TrendingDown,
-  Target,
-  Percent,
-  Flame,
-  ArrowDownRight,
-  ShieldAlert,
-  Wallet,
-} from 'lucide-react';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 
 interface KPIHeaderProps {
   summary: AnalyticsSummary | null;
@@ -22,57 +11,66 @@ interface KPIHeaderProps {
   isLoading?: boolean;
 }
 
+const panelClasses = 'rounded-xl border border-[#263044] bg-[#0C111B]';
+const gridClasses =
+  'grid grid-cols-2 gap-px overflow-hidden rounded-t-xl bg-[#20293A] md:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]';
+const metricClasses = 'min-w-0 bg-[#0C111B] px-3 py-2.5 sm:px-4';
+const primaryMetricClasses = `${metricClasses} col-span-2 lg:col-span-1`;
+
 export const KPIHeader: React.FC<KPIHeaderProps> = ({
   summary,
-  currency = 'USD',
-  hasStartingBalance = false,
+  currency = 'INR',
   isLoading = false,
 }) => {
-  const { setCapitalEventsModalOpen } = useAccountStore();
-
   if (isLoading || !summary) {
     return (
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Card key={i} className="p-4 space-y-3">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-8 w-32" />
+      <section aria-label="Trading performance" aria-busy="true" className={panelClasses}>
+        <div className={gridClasses}>
+          <div className={`${primaryMetricClasses} space-y-2`}>
+            <Skeleton className="h-3 w-28 max-w-full" />
+            <Skeleton className="h-9 w-40 max-w-full" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className={`${metricClasses} ${i >= 2 ? 'col-span-2 sm:col-span-1' : ''} space-y-2`}
+            >
+              <Skeleton className="h-3 w-20 max-w-full" />
+              <Skeleton className="h-7 w-24 max-w-full" />
               <Skeleton className="h-3 w-full" />
-            </Card>
+            </div>
           ))}
         </div>
-        <Card className="p-3">
-          <Skeleton className="h-5 w-full" />
-        </Card>
-      </div>
+        <div className="border-t border-[#20293A] p-3">
+          <Skeleton className="h-4 w-full" />
+        </div>
+      </section>
     );
   }
 
   const isProfitable = summary.net_pnl > 0;
   const isLoss = summary.net_pnl < 0;
-  const capitalAdded = summary.total_capital_added ?? 0;
   const trailingCount =
     summary.trailing_sl_trades ??
     summary.result_breakdown?.TRAILING_SL ??
     0;
 
   return (
-    <div className="space-y-3">
-      {/* Top Main Financial HUD */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
-        {/* Net P&L */}
-        <Card className="col-span-2 md:col-span-1 border-l-4 border-l-indigo-500 bg-[#0F1420]">
+    <section aria-label="Trading performance" className={panelClasses}>
+      <div className={gridClasses}>
+        {/* Net P&L Hero KPI */}
+        <div className={primaryMetricClasses}>
           <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
-            <span className="font-semibold">Net Realized P&L</span>
+            <span className="font-semibold">Net Realized P&amp;L</span>
             {isProfitable ? (
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
+              <TrendingUp className="size-4 shrink-0 text-emerald-400" aria-hidden="true" />
             ) : isLoss ? (
-              <TrendingDown className="w-4 h-4 text-rose-400" />
+              <TrendingDown className="size-4 shrink-0 text-rose-400" aria-hidden="true" />
             ) : null}
           </div>
           <div
-            className={`text-2xl lg:text-3xl font-bold font-mono tracking-tight ${
+            className={`font-mono text-[clamp(1.65rem,3vw,2.25rem)] leading-tight font-bold tabular-nums tracking-tight [overflow-wrap:anywhere] ${
               isProfitable
                 ? 'text-emerald-400'
                 : isLoss
@@ -82,24 +80,23 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
           >
             {formatCurrency(summary.net_pnl, currency, true)}
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-[#1E2638] font-mono">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-slate-400 [overflow-wrap:anywhere]">
             <span>GP: {formatCurrency(summary.gross_profit, currency)}</span>
             <span className="text-rose-400/90">
               GL: {formatCurrency(summary.gross_loss, currency)}
             </span>
           </div>
-        </Card>
+        </div>
 
         {/* Win Rate & Result Breakdown */}
-        <Card>
+        <div className={metricClasses}>
           <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
             <span className="font-semibold">Win Rate</span>
-            <Percent className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-100">
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-slate-100">
             {formatPercent(summary.win_rate, 1)}
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-[#1E2638] font-mono">
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11px] text-slate-400">
             <span className="text-emerald-400 font-semibold">{summary.winning_trades}W</span>
             <span>/</span>
             <span className="text-rose-400 font-semibold">{summary.losing_trades}L</span>
@@ -116,16 +113,15 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
               </>
             )}
           </div>
-        </Card>
+        </div>
 
         {/* Profit Factor */}
-        <Card>
+        <div className={metricClasses}>
           <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
             <span className="font-semibold">Profit Factor</span>
-            <Target className="w-4 h-4 text-purple-400" />
           </div>
           <div
-            className={`text-2xl font-bold font-mono ${
+            className={`font-mono text-xl font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${
               summary.profit_factor && summary.profit_factor >= 1.5
                 ? 'text-emerald-400'
                 : summary.profit_factor && summary.profit_factor >= 1.0
@@ -135,128 +131,79 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
           >
             {summary.profit_factor !== null ? formatNumber(summary.profit_factor, 2) : '—'}
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-[#1E2638] font-mono">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-slate-400 [overflow-wrap:anywhere]">
             <span>W/L Ratio:</span>
             <span className="font-semibold text-slate-300">
               {summary.win_loss_ratio !== null ? formatNumber(summary.win_loss_ratio, 2) : '—'}
             </span>
           </div>
-        </Card>
+        </div>
 
         {/* Expectancy */}
-        <Card>
+        <div className={`${metricClasses} col-span-2 sm:col-span-1`}>
           <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
             <span className="font-semibold">Expectancy</span>
-            <Flame className="w-4 h-4 text-amber-400" />
           </div>
           <div
-            className={`text-2xl font-bold font-mono ${
+            className={`font-mono text-xl font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl lg:text-xl xl:text-2xl ${
               summary.expectancy > 0 ? 'text-emerald-400' : 'text-slate-100'
             }`}
           >
-            {formatCurrency(summary.expectancy, currency, true)}
-            <span className="text-xs font-normal text-slate-400 ml-1">/ trade</span>
+            <span className="inline-block max-w-full [overflow-wrap:anywhere]">
+              {formatCurrency(summary.expectancy, currency, true)}
+            </span>
+            <span className="ml-1 inline-block whitespace-nowrap text-xs font-normal text-slate-400">
+              / trade
+            </span>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-[#1E2638] font-mono">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-slate-400 [overflow-wrap:anywhere]">
             <span className="text-emerald-400">+{formatCurrency(summary.avg_win, currency)}</span>
             <span className="text-rose-400">{formatCurrency(-summary.avg_loss, currency)}</span>
           </div>
-        </Card>
+        </div>
 
         {/* Max Drawdown */}
-        <Card className="col-span-2 md:col-span-4 lg:col-span-1">
+        <div className={`${metricClasses} col-span-2 sm:col-span-1`}>
           <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
             <span className="font-semibold">Max Drawdown</span>
-            <ArrowDownRight className="w-4 h-4 text-rose-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-rose-400">
+          <div className="font-mono text-xl font-bold tabular-nums text-rose-400 [overflow-wrap:anywhere] sm:text-2xl lg:text-xl xl:text-2xl">
             {formatCurrency(summary.max_drawdown, currency)}
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-[#1E2638] font-mono">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-slate-400">
             <span>Streak: {summary.max_loss_streak}L</span>
             <span>Win Streak: {summary.max_win_streak}W</span>
           </div>
-        </Card>
+        </div>
       </div>
 
-      {/* Account Equity & Capital Movements Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#0A0E17] border border-[#1E2638] text-xs">
-        <div className="flex items-center gap-3 text-slate-400 flex-wrap">
+      {/* Compact Execution Summary Strip (no balance / return % / capital UI) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-[#20293A] px-3 py-2 text-xs sm:px-4">
+        <div className="flex items-center gap-x-3 gap-y-1 text-slate-400 flex-wrap">
           <span>
             Closed Trades:{' '}
-            <strong className="text-slate-100 font-mono">{summary.total_trades}</strong>
+            <strong className="text-slate-100 font-mono tabular-nums">{summary.total_trades}</strong>
           </span>
-          <span>•</span>
+          <span aria-hidden="true" className="hidden sm:inline">•</span>
           <span>
             Best:{' '}
-            <strong className="text-emerald-400 font-mono">
+            <strong className="text-emerald-400 font-mono tabular-nums">
               {formatCurrency(summary.best_trade, currency, true)}
             </strong>
           </span>
-          <span>•</span>
+          <span aria-hidden="true" className="hidden sm:inline">•</span>
           <span>
             Worst:{' '}
-            <strong className="text-rose-400 font-mono">
+            <strong className="text-rose-400 font-mono tabular-nums">
               {formatCurrency(summary.worst_trade, currency)}
             </strong>
           </span>
-          <span>•</span>
-          <button
-            type="button"
-            onClick={() => setCapitalEventsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#161D2E] text-slate-300 hover:text-white hover:border-indigo-500/50 border border-[#1E2638] transition cursor-pointer"
-          >
-            <Wallet className="w-3 h-3 text-indigo-400" />
-            <span>Capital Added:</span>
-            <span
-              className={`font-mono font-semibold ${
-                capitalAdded >= 0 ? 'text-indigo-300' : 'text-rose-400'
-              }`}
-            >
-              {capitalAdded >= 0 ? '+' : ''}
-              {formatCurrency(capitalAdded, currency)}
-            </span>
-          </button>
         </div>
 
-        <div>
-          {hasStartingBalance && summary.current_balance !== null ? (
-            <div className="flex items-center gap-3">
-              <span className="text-slate-400">
-                Total Account Equity:{' '}
-                <strong className="text-slate-100 font-mono">
-                  {formatCurrency(summary.current_balance, currency)}
-                </strong>
-              </span>
-              <span>•</span>
-              <span className="text-slate-400">
-                Total Return:{' '}
-                <strong
-                  className={`font-mono ${
-                    (summary.total_return_pct ?? 0) >= 0
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
-                  }`}
-                >
-                  {formatPercent(summary.total_return_pct, 1, true)}
-                </strong>
-              </span>
-              <span>•</span>
-              <span className="text-slate-500 text-[11px] font-mono">
-                Start: {formatCurrency(summary.initial_balance, currency)}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-              <span className="font-semibold text-slate-300">Not Configured</span>
-              <span className="text-slate-500">
-                (Set initial balance in settings to enable return %)
-              </span>
-            </div>
-          )}
-        </div>
+        <span className="font-mono text-[11px] text-slate-500">
+          Display: INR (₹) · en-IN
+        </span>
       </div>
-    </div>
+    </section>
   );
 };

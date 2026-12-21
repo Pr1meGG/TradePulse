@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi } from '../../api/analyticsApi';
+import type { BreakdownDimension } from '../../types/analytics';
 import { Card, CardHeader } from '../ui/Card';
 import { formatCurrency, formatPercent, formatNumber } from '../../utils/formatters';
 import { BarChart2 } from 'lucide-react';
@@ -8,44 +9,51 @@ import { BarChart2 } from 'lucide-react';
 interface BreakdownsSectionProps {
   accountId: string;
   currency?: string;
+  showDuration?: boolean;
 }
-
-type DimensionType = 'symbol' | 'direction' | 'day_of_week' | 'session' | 'duration';
 
 export const BreakdownsSection: React.FC<BreakdownsSectionProps> = ({
   accountId,
-  currency = 'USD',
+  currency = 'INR',
+  showDuration = false,
 }) => {
-  const [dimension, setDimension] = useState<DimensionType>('symbol');
+  const [dimension, setDimension] = useState<BreakdownDimension>('symbol');
+
+  const activeDimension: BreakdownDimension =
+    dimension === 'duration' && !showDuration ? 'symbol' : dimension;
 
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ['analytics', 'breakdowns', accountId, dimension],
-    queryFn: () => analyticsApi.getBreakdowns(accountId, dimension),
+    queryKey: ['analytics', 'breakdowns', accountId, activeDimension],
+    queryFn: () => analyticsApi.getBreakdowns(accountId, activeDimension),
     enabled: !!accountId,
   });
 
-  const dimensions: Array<{ id: DimensionType; label: string }> = [
+  const dimensions: Array<{ id: BreakdownDimension; label: string }> = [
     { id: 'symbol', label: 'By Symbol' },
     { id: 'direction', label: 'Long vs Short' },
+    { id: 'strategy', label: 'By Strategy' },
+    { id: 'result', label: 'By Exit Result' },
     { id: 'day_of_week', label: 'Day of Week' },
     { id: 'session', label: 'Market Session' },
-    { id: 'duration', label: 'Trade Duration' },
+    ...(showDuration ? [{ id: 'duration' as BreakdownDimension, label: 'Trade Duration' }] : []),
   ];
 
   return (
-    <Card>
+    <Card className="p-4 sm:p-5">
       <CardHeader
         title="Performance Breakdown"
         subtitle="Multi-dimensional execution diagnostics"
-        icon={<BarChart2 className="w-4 h-4" />}
+        icon={<BarChart2 className="w-4 h-4 text-blue-400" />}
+        className="flex-wrap"
         action={
           <div className="flex flex-wrap items-center gap-1 bg-[#161D2E] p-1 rounded-lg border border-[#1E2638] text-xs">
             {dimensions.map((dim) => (
               <button
                 key={dim.id}
+                type="button"
                 onClick={() => setDimension(dim.id)}
-                className={`px-2.5 py-1 rounded-md transition ${
-                  dimension === dim.id
+                className={`px-2.5 py-1 rounded-md transition whitespace-nowrap ${
+                  activeDimension === dim.id
                     ? 'bg-blue-600 text-white font-medium shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}

@@ -29,60 +29,56 @@ const mockSummary: AnalyticsSummary = {
   starting_balance: null,
   current_equity: null,
   total_return_percentage: null,
-  initial_balance: null,
-  current_balance: null,
-  total_return_pct: null,
 };
 
 describe('KPIHeader Component', () => {
-  it('renders core financial metrics correctly', () => {
+  it('renders core financial metrics in INR en-IN even when legacy currency is passed', () => {
     render(
       <KPIHeader
-        summary={mockSummary}
+        summary={{
+          ...mockSummary,
+          net_pnl: 123456.78,
+          trailing_sl_trades: 3,
+        }}
         currency="USD"
         hasStartingBalance={false}
         isLoading={false}
       />
     );
 
-    // Verify Net Realized P&L
-    expect(screen.getByText('+$101.40')).toBeInTheDocument();
+    // Verify Net Realized P&L in INR en-IN grouping
+    expect(screen.getByText('+₹1,23,456.78')).toBeInTheDocument();
+    expect(screen.getByText(/GP: ₹409\.76/)).toBeInTheDocument();
+    expect(screen.getByText(/GL: ₹308\.36/)).toBeInTheDocument();
 
-    // Verify Win Rate
+    // Verify Win Rate & TSL badge
     expect(screen.getByText('60.7%')).toBeInTheDocument();
     expect(screen.getByText('82W')).toBeInTheDocument();
     expect(screen.getByText('52L')).toBeInTheDocument();
+    expect(screen.getByText('3TSL')).toBeInTheDocument();
 
     // Verify Profit Factor
     expect(screen.getByText('1.33')).toBeInTheDocument();
 
     // Verify Expectancy
-    expect(screen.getByText('+$0.75')).toBeInTheDocument();
+    expect(screen.getByText('+₹0.75')).toBeInTheDocument();
 
     // Verify Max Drawdown
-    expect(screen.getByText('-$68.86')).toBeInTheDocument();
+    expect(screen.getByText('-₹68.86')).toBeInTheDocument();
+
+    // Verify compact execution summary strip
+    expect(screen.getByText('135')).toBeInTheDocument();
+    expect(screen.getByText('+₹30.00')).toBeInTheDocument();
+    expect(screen.getByText('-₹29.00')).toBeInTheDocument();
+    expect(screen.getByText('Display: INR (₹) · en-IN')).toBeInTheDocument();
   });
 
-  it('renders explicit notice when initial balance is not configured', () => {
-    render(
-      <KPIHeader
-        summary={mockSummary}
-        currency="USD"
-        hasStartingBalance={false}
-        isLoading={false}
-      />
-    );
-
-    expect(screen.getByText('Not Configured')).toBeInTheDocument();
-    expect(screen.getByText(/Set initial balance in settings to enable return %/i)).toBeInTheDocument();
-  });
-
-  it('renders balance and return % when starting balance is configured', () => {
+  it('omits capital balance, initial balance, and return % UI even if legacy summary fields exist', () => {
     const summaryWithBalance: AnalyticsSummary = {
       ...mockSummary,
-      initial_balance: 10000,
-      current_balance: 10101.4,
-      total_return_pct: 1.014,
+      starting_balance: 10000,
+      current_equity: 10101.4,
+      total_return_percentage: 1.014,
     };
 
     render(
@@ -94,9 +90,12 @@ describe('KPIHeader Component', () => {
       />
     );
 
-    expect(screen.getByText('$10,101.40')).toBeInTheDocument();
-    expect(screen.getByText('+1.0%')).toBeInTheDocument();
-    expect(screen.getByText(/Start: \$10,000\.00/i)).toBeInTheDocument();
+    expect(screen.getByText('+₹101.40')).toBeInTheDocument();
+    expect(screen.queryByText(/Not Configured/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Set initial balance/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Return %/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/₹10,101\.40/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Start:/i)).not.toBeInTheDocument();
   });
 
   it('renders skeleton loading state when isLoading is true', () => {

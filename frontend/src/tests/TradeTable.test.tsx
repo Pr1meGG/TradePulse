@@ -99,8 +99,8 @@ describe('TradeTable Component', () => {
     expect(screen.getAllByText('42095368').length).toBeGreaterThan(0);
 
     // Verify P&L formatted with colors
-    expect(screen.getAllByText('+$30.00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('-$29.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+₹30.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('-₹29.00').length).toBeGreaterThan(0);
 
     // Verify Tag rendered
     expect(screen.getAllByText('Breakout').length).toBeGreaterThan(0);

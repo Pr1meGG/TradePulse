@@ -196,7 +196,7 @@ describe('TradeDetailDrawer Component', () => {
       const swapLabel = screen.getByText(/Overnight Swap:/i);
       expect(swapLabel).toBeInTheDocument();
       const swapRow = swapLabel.closest('div');
-      expect(swapRow).toHaveTextContent('$0.00');
+      expect(swapRow).toHaveTextContent('₹0.00');
     });
 
     it('renders Overnight Swap row when swap is negative non-zero', async () => {
@@ -212,7 +212,7 @@ describe('TradeDetailDrawer Component', () => {
       });
 
       expect(screen.getByText(/Overnight Swap:/i)).toBeInTheDocument();
-      expect(screen.getByText('-$2.50')).toBeInTheDocument();
+      expect(screen.getByText('-₹2.50')).toBeInTheDocument();
     });
   });
 

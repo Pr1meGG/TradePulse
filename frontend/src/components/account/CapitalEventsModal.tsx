@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { accountsApi } from '../../api/accountsApi';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { useToastStore } from '../../stores/useToastStore';
+import { formatCurrency } from '../../utils/formatters';
 import type { CapitalEventCreate } from '../../types/trade';
 
 export const CapitalEventsModal: React.FC = () => {
@@ -126,13 +127,13 @@ export const CapitalEventsModal: React.FC = () => {
           <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
             <span className="text-[11px] font-medium text-slate-400">Total Deposits</span>
             <div className="text-base font-mono font-semibold text-emerald-400 mt-1">
-              +${totalDeposits.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatCurrency(totalDeposits, 'INR', true)}
             </div>
           </div>
           <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
             <span className="text-[11px] font-medium text-slate-400">Total Withdrawals</span>
             <div className="text-base font-mono font-semibold text-rose-400 mt-1">
-              -${totalWithdrawals.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatCurrency(-totalWithdrawals, 'INR')}
             </div>
           </div>
           <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
@@ -142,8 +143,7 @@ export const CapitalEventsModal: React.FC = () => {
                 netCapitalAdded >= 0 ? 'text-indigo-400' : 'text-amber-400'
               }`}
             >
-              {netCapitalAdded >= 0 ? '+' : ''}
-              ${netCapitalAdded.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatCurrency(netCapitalAdded, 'INR', true)}
             </div>
           </div>
         </div>
@@ -205,7 +205,7 @@ export const CapitalEventsModal: React.FC = () => {
 
             {/* Amount */}
             <div>
-              <label className="block text-[11px] font-medium text-slate-400 mb-1">Amount ($ / ₹)</label>
+              <label className="block text-[11px] font-medium text-slate-400 mb-1">Amount (₹)</label>
               <input
                 type="number"
                 step="any"
@@ -301,7 +301,9 @@ export const CapitalEventsModal: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-2 px-3 font-mono font-medium text-slate-100">
-                        {event.event_type === 'DEPOSIT' ? '+' : '-'}${event.amount.toFixed(2)}
+                        {event.event_type === 'DEPOSIT'
+                          ? formatCurrency(event.amount, 'INR', true)
+                          : formatCurrency(-event.amount, 'INR')}
                       </td>
                       <td className="py-2 px-3 text-slate-400 text-[11px] truncate max-w-xs">
                         {event.notes || '—'}

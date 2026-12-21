@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { tradesApi } from '../../api/tradesApi';
 import type { Trade } from '../../types/trade';
 import { Card, CardHeader } from '../ui/Card';
-import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { formatCurrency, formatDateTime, formatDuration } from '../../utils/formatters';
-import { BookOpen, ArrowUpRight, ArrowDownRight, ExternalLink } from 'lucide-react';
+import { BookOpen, ExternalLink } from 'lucide-react';
+import { ResultBadge, SideBadge, StrategyChip } from '../journal/TradeBadges';
 
 interface RecentTradesTableProps {
   accountId: string;
@@ -17,7 +17,7 @@ interface RecentTradesTableProps {
 
 export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
   accountId,
-  currency = 'USD',
+  currency = 'INR',
   onSelectTrade,
   onViewAllTrades,
 }) => {
@@ -63,7 +63,9 @@ export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
               <tr className="border-b border-[#1E2638] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                 <th className="py-2.5 px-3">Ticket</th>
                 <th className="py-2.5 px-3">Symbol</th>
-                <th className="py-2.5 px-3">Type</th>
+                <th className="py-2.5 px-3">Side</th>
+                <th className="py-2.5 px-3">Result</th>
+                <th className="py-2.5 px-3">Strategy</th>
                 <th className="py-2.5 px-3 text-right">Lots</th>
                 <th className="py-2.5 px-3">Close Time</th>
                 <th className="py-2.5 px-3 text-right">Duration</th>
@@ -86,22 +88,22 @@ export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
                       {trade.ticket}
                     </td>
                     <td className="py-2.5 px-3 font-semibold text-slate-100 font-sans">
-                      {trade.symbol}
+                      {trade.symbol || <span className="text-slate-500 font-mono">—</span>}
                     </td>
-                    <td className="py-2.5 px-3">
-                      <Badge
-                        variant={trade.trade_type === 'BUY' ? 'blue' : 'purple'}
-                        size="sm"
-                      >
-                        {trade.trade_type === 'BUY' ? (
-                          <ArrowUpRight className="w-3 h-3" />
-                        ) : (
-                          <ArrowDownRight className="w-3 h-3" />
-                        )}
-                        <span>{trade.trade_type}</span>
-                      </Badge>
+                    <td className="py-2.5 px-3 font-sans">
+                      <SideBadge tradeType={trade.trade_type} />
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-200">{trade.quantity}</td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <ResultBadge result={trade.result} />
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <StrategyChip strategy={trade.strategy} />
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-200">
+                      {trade.quantity !== null && trade.quantity !== undefined
+                        ? trade.quantity
+                        : <span className="text-slate-500">—</span>}
+                    </td>
                     <td className="py-2.5 px-3 text-slate-400 text-[11px] font-sans">
                       {formatDateTime(trade.close_time)}
                     </td>

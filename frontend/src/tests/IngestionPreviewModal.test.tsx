@@ -50,7 +50,7 @@ describe('IngestionPreviewModal Component', () => {
     expect(screen.getByText('Confirm & Ingest 135 Trades')).toBeInTheDocument();
     expect(screen.getByText('XAUUSD')).toBeInTheDocument();
     expect(screen.getByText('42095368')).toBeInTheDocument();
-    expect(screen.getByText('+$30.00')).toBeInTheDocument();
+    expect(screen.getByText('+₹30.00')).toBeInTheDocument();
   });
 
   it('triggers onConfirm when confirm button is clicked', () => {

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
 import { accountsApi } from '../api/accountsApi';
+import { tagsApi } from '../api/tagsApi';
+import { PlatformImportGuide } from '../components/imports/PlatformImportGuide';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -13,18 +15,22 @@ import {
   Trash2,
   AlertCircle,
   Plus,
-  HelpCircle,
+  Tags,
+  ChevronRight,
 } from 'lucide-react';
 
-export const SettingsView: React.FC = () => {
+interface SettingsViewProps {
+  onNavigate?: (destination: string) => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
   const { selectedAccountId, setSelectedAccountId, setCreateAccountModalOpen } = useAccountStore();
   const { addToast } = useToastStore();
   const queryClient = useQueryClient();
 
   const [name, setName] = useState('');
   const [broker, setBroker] = useState('');
-  const [sourceTimezone, setSourceTimezone] = useState('UTC');
-  const [initialBalance, setInitialBalance] = useState<string>('');
+  const [sourceTimezone, setSourceTimezone] = useState('Asia/Kolkata');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   const { data: account, isLoading } = useQuery({
@@ -33,16 +39,17 @@ export const SettingsView: React.FC = () => {
     enabled: !!selectedAccountId,
   });
 
+  const { data: tags = [] } = useQuery({
+    queryKey: ['tags', selectedAccountId],
+    queryFn: () => (selectedAccountId ? tagsApi.getTags(selectedAccountId) : []),
+    enabled: !!selectedAccountId,
+  });
+
   useEffect(() => {
     if (account) {
       setName(account.name);
       setBroker(account.broker || '');
       setSourceTimezone(account.source_timezone);
-      setInitialBalance(
-        account.initial_balance !== null && account.initial_balance !== undefined
-          ? String(account.initial_balance)
-          : ''
-      );
     }
   }, [account]);
 
@@ -51,7 +58,6 @@ export const SettingsView: React.FC = () => {
       name?: string;
       broker?: string | null;
       source_timezone?: string;
-      initial_balance?: number | null;
     }) => {
       if (!selectedAccountId) throw new Error('No account selected');
       return accountsApi.updateAccount(selectedAccountId, data);
@@ -121,16 +127,15 @@ export const SettingsView: React.FC = () => {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const balanceNum = initialBalance.trim() === '' ? null : Number(initialBalance.trim());
     updateMutation.mutate({
       name: name.trim(),
       broker: broker.trim() || null,
       source_timezone: sourceTimezone,
-      initial_balance: isNaN(balanceNum as number) ? null : balanceNum,
     });
   };
 
   const timezones = [
+    { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST)' },
     { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
     { value: 'EET', label: 'EET (Eastern European Time - Standard MT4/MT5)' },
     { value: 'America/New_York', label: 'America/New York (EST/EDT)' },
@@ -140,23 +145,23 @@ export const SettingsView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="min-w-0 space-y-6 max-w-4xl">
       {/* Header */}
       <div className="pb-2 border-b border-[#1E2638]">
         <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
           Account Settings
         </h1>
         <p className="text-xs text-slate-400 mt-0.5">
-          Configure financial balance parameters, source timezones, and book metadata
+          Manage book metadata, source timezone, strategy tags, and manual-first import guidance
         </p>
       </div>
 
-      {/* Account Configuration Form */}
-      <Card>
+      {/* Account Configuration Form (no balance/initial capital UI) */}
+      <Card className="p-4 sm:p-5">
         <CardHeader
           title="Book Parameters"
-          subtitle="Trading account identity and financial configuration"
-          icon={<Settings className="w-4 h-4" />}
+          subtitle="Trading account identity, display currency, and timezone"
+          icon={<Settings className="w-4 h-4 text-blue-400" />}
         />
 
         <form onSubmit={handleSave} className="space-y-4 p-1 text-xs">
@@ -173,10 +178,10 @@ export const SettingsView: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Broker</label>
+              <label className="text-slate-400 block font-medium">Broker / Platform</label>
               <input
                 type="text"
-                placeholder="e.g., IC Markets, FTMO, OANDA"
+                placeholder="e.g., Manual Book, MT5, Zerodha"
                 value={broker}
                 onChange={(e) => setBroker(e.target.value)}
                 className="w-full bg-[#080B11] border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-sans"
@@ -186,15 +191,15 @@ export const SettingsView: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Base Currency</label>
+              <label className="text-slate-400 block font-medium">Display Currency</label>
               <input
                 type="text"
-                disabled
-                value={account?.currency || 'USD'}
-                className="w-full bg-[#080B11]/50 border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-500 font-mono cursor-not-allowed"
+                readOnly
+                value="INR (₹)"
+                className="w-full bg-[#080B11]/50 border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-300 font-mono cursor-default"
               />
               <span className="text-[10px] text-slate-500 block">
-                Currency is fixed at account creation.
+                New accounts default to INR (₹). Legacy records are preserved without conversion or mutation.
               </span>
             </div>
 
@@ -214,34 +219,6 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Starting Balance Field */}
-          <div className="p-4 rounded-xl bg-[#0A0E17] border border-[#1E2638] space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-300 font-semibold text-xs block">
-                Initial / Starting Balance (Optional)
-              </label>
-              <span className="text-[11px] font-mono text-slate-400">
-                Current: {account?.initial_balance !== null ? `$${account?.initial_balance}` : 'Not configured'}
-              </span>
-            </div>
-
-            <input
-              type="number"
-              step="any"
-              placeholder="e.g. 50000 (leave empty if unknown)"
-              value={initialBalance}
-              onChange={(e) => setInitialBalance(e.target.value)}
-              className="w-full bg-[#080B11] border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 font-mono"
-            />
-
-            <div className="flex items-start gap-2 text-[11px] text-slate-400">
-              <HelpCircle className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-              <span>
-                <strong>Explicit Balance Semantics:</strong> Setting an initial balance enables account balance curve calculations, total return %, and account equity figures. When left empty, the platform strictly reports absolute Cumulative Realized P&L in currency units without fabricating an assumed starting capital.
-              </span>
-            </div>
-          </div>
-
           <div className="flex justify-end pt-3 border-t border-[#1E2638]">
             <Button type="submit" size="sm" disabled={updateMutation.isPending || isLoading}>
               <Save className="w-3.5 h-3.5 mr-1.5" />
@@ -251,8 +228,37 @@ export const SettingsView: React.FC = () => {
         </form>
       </Card>
 
+      {/* Strategy & Playbook Tags Access */}
+      <Card className="p-4 sm:p-5">
+        <CardHeader
+          title="Strategy & Playbook Tags"
+          subtitle={`${tags.length} active ${tags.length === 1 ? 'tag' : 'tags'} configured for this account`}
+          icon={<Tags className="w-4 h-4 text-blue-400" />}
+          className="flex-wrap mb-3"
+          action={
+            onNavigate ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigate('tags')}
+                rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
+              >
+                Manage Tags
+              </Button>
+            ) : undefined
+          }
+        />
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Create, rename, recolor, or remove playbook tags used across the trade journal and strategy filters. Strategy performance analytics live under <strong className="text-slate-200">Strategies</strong> in the menu.
+        </p>
+      </Card>
+
+      {/* Manual-first + Honest Platform Import Guide */}
+      <PlatformImportGuide />
+
       {/* Danger Zone */}
-      <Card>
+      <Card className="p-4 sm:p-5">
         <CardHeader
           title="Danger Zone"
           subtitle="Irreversible account deletion"

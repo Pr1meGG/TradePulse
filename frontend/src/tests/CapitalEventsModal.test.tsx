@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CapitalEventsModal } from '../components/account/CapitalEventsModal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -68,17 +68,22 @@ describe('CapitalEventsModal Component', () => {
     expect(screen.getByText(/Manage Capital Added/i)).toBeInTheDocument();
 
     await waitFor(() => {
-      // Total Deposits = $10,000.00
-      expect(screen.getByText('+$10,000.00')).toBeInTheDocument();
-      // Total Withdrawals = $2,000.00
-      expect(screen.getByText('-$2,000.00')).toBeInTheDocument();
-      // Net Capital Added = +$8,000.00
-      expect(screen.getByText('+$8,000.00')).toBeInTheDocument();
+      // Total Deposits = +₹10,000.00
+      const depositsCard = screen.getByText('Total Deposits').parentElement!;
+      expect(within(depositsCard).getByText('+₹10,000.00')).toBeInTheDocument();
+      // Total Withdrawals = -₹2,000.00
+      const withdrawalsCard = screen.getByText('Total Withdrawals').parentElement!;
+      expect(within(withdrawalsCard).getByText('-₹2,000.00')).toBeInTheDocument();
+      // Net Capital Added = +₹8,000.00
+      const netCapitalCard = screen.getByText('Net Capital Added').parentElement!;
+      expect(within(netCapitalCard).getByText('+₹8,000.00')).toBeInTheDocument();
     });
 
     // Verify ledger records
-    expect(screen.getByText('Initial funding')).toBeInTheDocument();
-    expect(screen.getByText('Partial profit payout')).toBeInTheDocument();
+    const depositRow = screen.getByText('Initial funding').closest('tr')!;
+    expect(within(depositRow).getByText('+₹10,000.00')).toBeInTheDocument();
+    const withdrawalRow = screen.getByText('Partial profit payout').closest('tr')!;
+    expect(within(withdrawalRow).getByText('-₹2,000.00')).toBeInTheDocument();
   });
 
   it('submits a new deposit capital event', async () => {

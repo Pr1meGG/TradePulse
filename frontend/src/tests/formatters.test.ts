@@ -10,17 +10,17 @@ import {
 
 describe('Formatters utility functions', () => {
   describe('formatCurrency', () => {
-    it('formats positive currency with sign when showSign is true', () => {
-      expect(formatCurrency(101.4, 'USD', true)).toBe('+$101.40');
+    it('formats positive currency as INR en-IN with sign when showSign is true', () => {
+      expect(formatCurrency(101.4, 'USD', true)).toBe('+₹101.40');
     });
 
-    it('formats negative currency with minus sign', () => {
-      expect(formatCurrency(-68.86, 'USD', true)).toBe('-$68.86');
-      expect(formatCurrency(-68.86, 'USD', false)).toBe('-$68.86');
+    it('formats negative currency as INR en-IN with minus sign', () => {
+      expect(formatCurrency(-68.86, 'USD', true)).toBe('-₹68.86');
+      expect(formatCurrency(-68.86, 'USD', false)).toBe('-₹68.86');
     });
 
-    it('formats zero currency', () => {
-      expect(formatCurrency(0, 'USD', true)).toBe('$0.00');
+    it('formats zero currency as INR', () => {
+      expect(formatCurrency(0, 'USD', true)).toBe('₹0.00');
     });
 
     it('handles null or undefined gracefully', () => {
@@ -28,8 +28,10 @@ describe('Formatters utility functions', () => {
       expect(formatCurrency(undefined, 'USD')).toBe('—');
     });
 
-    it('formats different currency codes', () => {
-      expect(formatCurrency(100, 'EUR', false)).toContain('100.00');
+    it('forces INR en-IN grouping even when legacy currency codes are passed', () => {
+      expect(formatCurrency(100, 'EUR', false)).toBe('₹100.00');
+      expect(formatCurrency(1234567.89, 'USD', false)).toBe('₹12,34,567.89');
+      expect(formatCurrency(-250000, 'EUR', true)).toBe('-₹2,50,000.00');
     });
   });
 
@@ -46,9 +48,10 @@ describe('Formatters utility functions', () => {
   });
 
   describe('formatNumber', () => {
-    it('formats floating point numbers with decimals', () => {
+    it('formats floating point numbers with en-IN grouping and decimals', () => {
       expect(formatNumber(1.3288, 2)).toBe('1.33');
       expect(formatNumber(135, 0)).toBe('135');
+      expect(formatNumber(123456.789, 2)).toBe('1,23,456.79');
     });
 
     it('handles null or undefined', () => {

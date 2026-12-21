@@ -23,7 +23,7 @@ interface DistributionChartProps {
 
 export const DistributionChart: React.FC<DistributionChartProps> = ({
   accountId,
-  currency = 'USD',
+  currency = 'INR',
 }) => {
   const { data: bins = [], isLoading } = useQuery({
     queryKey: ['analytics', 'distribution', accountId],
@@ -63,8 +63,7 @@ export const DistributionChart: React.FC<DistributionChartProps> = ({
 
   const chartData = bins.map((b) => ({
     ...b,
-    midPoint: (b.bin_min + b.bin_max) / 2,
-    shortLabel: `${b.bin_min.toFixed(0)}`,
+    shortLabel: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(b.bin_min),
   }));
 
   return (

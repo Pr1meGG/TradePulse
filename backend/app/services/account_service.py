@@ -37,7 +37,7 @@ class AccountService:
             name=data.name,
             broker=data.broker,
             account_number=data.account_number,
-            currency=data.currency or "USD",
+            currency=data.currency or "INR",
             source_timezone=data.source_timezone or "UTC",
             initial_balance=data.initial_balance,
         )

@@ -50,3 +50,15 @@ async def test_account_crud_flow(client: AsyncClient):
     del_res = await client.delete(f"/api/v1/accounts/{account_id}")
     assert del_res.status_code == 200
     assert del_res.json()["data"]["deleted"] is True
+
+
+@pytest.mark.asyncio
+async def test_account_defaults_currency_to_inr(client: AsyncClient):
+    res = await client.post(
+        "/api/v1/accounts",
+        json={"name": "Default INR Synth Book", "broker": "Synthetic"},
+    )
+    assert res.status_code == 201
+    data = res.json()["data"]
+    assert data["currency"] == "INR"
+    assert data["initial_balance"] is None

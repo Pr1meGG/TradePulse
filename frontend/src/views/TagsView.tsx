@@ -7,9 +7,13 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { useToastStore } from '../stores/useToastStore';
-import { Tag as TagIcon, Plus, Trash2, Edit2, AlertCircle, AlertTriangle, Check } from 'lucide-react';
+import { Tag as TagIcon, Plus, Trash2, Edit2, AlertCircle, AlertTriangle, Check, ArrowLeft } from 'lucide-react';
 
-export const TagsView: React.FC = () => {
+interface TagsViewProps {
+  onBackToSettings?: () => void;
+}
+
+export const TagsView: React.FC<TagsViewProps> = ({ onBackToSettings }) => {
   const { selectedAccountId, setCreateAccountModalOpen } = useAccountStore();
   const { addToast } = useToastStore();
   const queryClient = useQueryClient();
@@ -171,6 +175,16 @@ export const TagsView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#1E2638]">
         <div>
+          {onBackToSettings && (
+            <button
+              type="button"
+              onClick={onBackToSettings}
+              className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-400 hover:text-blue-300 transition"
+            >
+              <ArrowLeft className="w-3 h-3" aria-hidden="true" />
+              <span>Back to Settings</span>
+            </button>
+          )}
           <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
             Strategy & Playbook Tags
           </h1>

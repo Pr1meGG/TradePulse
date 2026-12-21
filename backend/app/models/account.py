@@ -25,7 +25,7 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     broker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     account_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="INR")
     source_timezone: Mapped[str] = mapped_column(String(50), nullable=False, default="UTC")
     initial_balance: Mapped[float | None] = mapped_column(Numeric(15, 2), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

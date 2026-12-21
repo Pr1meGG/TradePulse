@@ -1,15 +1,15 @@
 export function formatCurrency(
   value: number | null | undefined,
-  currency = 'USD',
+  _currency = 'INR',
   showPlus = false
 ): string {
   if (value === null || value === undefined || isNaN(value)) {
     return '—';
   }
 
-  const formatted = new Intl.NumberFormat('en-US', {
+  const formatted = new Intl.NumberFormat('en-IN', {
     style: 'currency',
-    currency: currency,
+    currency: 'INR',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);
@@ -43,7 +43,7 @@ export function formatNumber(
   if (value === null || value === undefined || isNaN(value)) {
     return '—';
   }
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('en-IN', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);

@@ -3,12 +3,13 @@ import { formatCurrency, formatDuration, formatNumber, formatPercent } from './f
 
 describe('formatters', () => {
   describe('formatCurrency', () => {
-    it('formats positive currency with sign when requested', () => {
-      expect(formatCurrency(101.4, 'USD', true)).toBe('+$101.40');
+    it('formats positive INR currency in en-IN even for legacy currency arguments', () => {
+      expect(formatCurrency(101.4, 'USD', true)).toBe('+₹101.40');
+      expect(formatCurrency(1234567.89, 'USD', true)).toBe('+₹12,34,567.89');
     });
 
-    it('formats negative currency correctly', () => {
-      expect(formatCurrency(-68.86, 'USD', true)).toBe('-$68.86');
+    it('formats negative INR currency correctly', () => {
+      expect(formatCurrency(-68.86, 'USD', true)).toBe('-₹68.86');
     });
 
     it('handles null and undefined gracefully', () => {
@@ -32,8 +33,9 @@ describe('formatters', () => {
   });
 
   describe('formatNumber', () => {
-    it('formats standard decimal numbers', () => {
+    it('formats decimal numbers with en-IN grouping', () => {
       expect(formatNumber(1.3288, 2)).toBe('1.33');
+      expect(formatNumber(123456.789, 2)).toBe('1,23,456.79');
     });
   });
 

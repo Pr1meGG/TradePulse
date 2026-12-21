@@ -2,6 +2,14 @@
 @config "../tailwind.config.js";
 
 @layer base {
+  :root {
+    --app-header-height: 3.5rem;
+  }
+
+  html {
+    scroll-padding-top: var(--app-header-height, 3.5rem);
+  }
+
   body {
     background-color: #080B11;
     color: #CBD5E1;
