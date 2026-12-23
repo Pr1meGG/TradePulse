@@ -188,7 +188,5 @@ def validate_decimal_number(
             decimals = 0
 
     if decimals > effective_max_decimals:
-        raise ValueError(
-            f"{field_name} must have at most {effective_max_decimals} decimal places"
-        )
+        raise ValueError(f"{field_name} must have at most {effective_max_decimals} decimal places")
     return float(dec)

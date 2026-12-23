@@ -1,4 +1,5 @@
 import csv
+import os
 from collections.abc import AsyncGenerator
 from io import BytesIO
 from pathlib import Path
@@ -10,22 +11,18 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
-    create_async_engine,
 )
 
-from app.core.database import Base, get_db, set_sqlite_pragmas
+from app.core.database import Base, get_db, make_engine, set_sqlite_pragmas
 from app.main import app
 
-# In-memory SQLite for super-fast, isolated test execution
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+# In-memory SQLite by default. To run on Postgres, name an EMPTY database: its tables are dropped.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
-test_engine = create_async_engine(
-    TEST_DATABASE_URL,
-    echo=False,
-    future=True,
-)
+test_engine = make_engine(TEST_DATABASE_URL)
 
-event.listen(test_engine.sync_engine, "connect", set_sqlite_pragmas)
+if test_engine.dialect.name == "sqlite":
+    event.listen(test_engine.sync_engine, "connect", set_sqlite_pragmas)
 
 TestAsyncSessionLocal = async_sessionmaker(
     bind=test_engine,
