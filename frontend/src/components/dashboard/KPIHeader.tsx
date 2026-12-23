@@ -50,7 +50,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
   if (isLoading || !summary) {
     return (
       <section aria-label="Trading performance" aria-busy="true">
-        <Skeleton className="h-80 w-full rounded-xl lg:h-48" />
+        <Skeleton label="Loading your results…" className="h-80 w-full rounded-xl lg:h-48" />
       </section>
     );
   }

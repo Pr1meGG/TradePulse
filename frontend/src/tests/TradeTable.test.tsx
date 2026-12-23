@@ -253,7 +253,7 @@ describe('TradeTable Component', () => {
 
     expect(screen.getAllByText('XAUUSD').length).toBeGreaterThan(0);
     expect(screen.getAllByText('EURUSD').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('42095368').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('XAUUSD').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+₹30.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('-₹29.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Breakout').length).toBeGreaterThan(0);
@@ -319,7 +319,7 @@ describe('TradeTable Component', () => {
       />
     );
 
-    const firstTradeRow = screen.getAllByText('42095368')[0].closest('tr');
+    const firstTradeRow = screen.getAllByText('XAUUSD')[0].closest('tr');
     expect(firstTradeRow).not.toBeNull();
     fireEvent.click(firstTradeRow!);
     expect(onSelectTrade).toHaveBeenCalledWith('t-1');
@@ -378,5 +378,23 @@ describe('TradeTable Component', () => {
     );
 
     expect(screen.getByText(/No matching trade records found/i)).toBeInTheDocument();
+  });
+
+  it('leaves out columns that no trade fills, and brings them back when one does', () => {
+    const show = (trades: Trade[]) => (
+      <TradeTable
+        trades={trades} totalCount={1} currentPage={1} pageSize={25} sortBy="close_time" sortOrder="desc"
+        onPageChange={vi.fn()} onPageSizeChange={vi.fn()} onSortChange={vi.fn()} onSelectTrade={vi.fn()}
+      />
+    );
+    const bare = { ...mockTrades[0], symbol: null, quantity: null, strategy: null } as unknown as Trade;
+    const { rerender } = render(show([bare]));
+    const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers()).not.toEqual(expect.arrayContaining(['Symbol']));
+    expect(headers()).not.toEqual(expect.arrayContaining(['Lots']));
+    expect(headers()).not.toEqual(expect.arrayContaining(['Strategy']));
+    expect(headers()).not.toEqual(expect.arrayContaining(['Ticket']));
+    rerender(show([bare, mockTrades[1]]));
+    expect(headers()).toEqual(expect.arrayContaining(['Symbol', 'Lots']));
   });
 });

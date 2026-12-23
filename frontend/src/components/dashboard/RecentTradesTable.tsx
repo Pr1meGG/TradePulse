@@ -7,7 +7,7 @@ import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Pnl } from '../ui/Pnl';
 import { Skeleton } from '../ui/Skeleton';
-import { formatDay } from '../../utils/formatters';
+import { formatDay, oneLine } from '../../utils/formatters';
 import { ResultBadge, SideBadge } from '../journal/TradeBadges';
 
 interface RecentTradesTableProps {
@@ -74,11 +74,16 @@ export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-ink">
-                    {trade.symbol || 'No symbol'}
+                    {trade.symbol || formatDay(trade.close_time)}
                   </span>
                   <span className="block truncate text-xs text-muted">
-                    {formatDay(trade.close_time)}
-                    {trade.strategy ? `, ${trade.strategy}` : ''}
+                    {[
+                      trade.symbol && formatDay(trade.close_time),
+                      trade.strategy,
+                      trade.annotation?.notes && oneLine(trade.annotation.notes),
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
                   </span>
                 </span>
                 <span className="hidden sm:block">

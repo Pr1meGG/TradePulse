@@ -141,7 +141,7 @@ const AppContent: React.FC = () => {
   return (
     <AppLayout activeDestination={activeDestination} onNavigate={handleNavigate}>
       <ErrorBoundary key={activeDestination}>
-      <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl fit:h-full" />}>
+      <Suspense fallback={<Skeleton label="Opening the page…" className="h-96 w-full rounded-xl fit:h-full" />}>
       {activeDestination === 'dashboard' && (
         <DashboardView
           key={`dashboard-overview-${overviewResetKey}`}

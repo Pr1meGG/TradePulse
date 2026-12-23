@@ -140,7 +140,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div key={panel} className="panel enter-rise fit:min-h-72">
         {panel === 'equity' &&
           (isEquityLoading ? (
-            <Skeleton className="h-96 w-full rounded-xl fit:h-full" />
+            <Skeleton label="Loading your equity chart…" className="h-96 w-full rounded-xl fit:h-full" />
           ) : (
             <EquityCurveChart data={equityData} />
           ))}

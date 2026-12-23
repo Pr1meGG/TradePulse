@@ -79,7 +79,7 @@ There is no login. Anyone with the link can read, change and delete the journal,
 
 ## Verification
 
-A local run passed 187 pytest tests and 137 Vitest tests.
+A local run passed 187 pytest tests and 138 Vitest tests.
 
 Run `python -m pytest` in `backend/` with the virtual environment active and `npm test` in `frontend/`.
 

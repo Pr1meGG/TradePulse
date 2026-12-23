@@ -32,6 +32,10 @@ interface Column {
   label: string;
   sortKey?: string;
   align?: 'right';
+  /** Takes the width the other columns leave. */
+  grows?: boolean;
+  /** Left out while no trade on the page has a value, unless the list is sorted by it. */
+  isFilled?: (trade: Trade) => boolean;
   render: (trade: Trade) => React.ReactNode;
 }
 
@@ -49,6 +53,7 @@ const COLUMNS: Column[] = [
   {
     label: 'Symbol',
     sortKey: 'symbol',
+    isFilled: (trade) => !!trade.symbol,
     render: (trade) =>
       trade.symbol ? <span className="font-semibold text-ink">{trade.symbol}</span> : <Blank />,
   },
@@ -60,10 +65,15 @@ const COLUMNS: Column[] = [
   {
     label: 'Lots',
     sortKey: 'quantity',
+    isFilled: (trade) => trade.quantity != null,
     align: 'right',
     render: (trade) => trade.quantity ?? <Blank />,
   },
-  { label: 'Strategy', render: (trade) => <StrategyChip strategy={trade.strategy} /> },
+  {
+    label: 'Strategy',
+    isFilled: (trade) => !!trade.strategy,
+    render: (trade) => <StrategyChip strategy={trade.strategy} />,
+  },
   {
     label: 'Exit',
     sortKey: 'result',
@@ -86,23 +96,15 @@ const EXECUTION_COLUMNS: Column[] = [
 const CLOSING_COLUMNS: Column[] = [
   {
     label: 'Notes and tags',
+    grows: true,
     render: (trade) => (
-      <span className="flex max-w-60 items-center gap-1.5">
+      <span className="flex min-w-40 items-center gap-1.5">
         {trade.tags?.map((tag) => <TagChip key={tag.id} tag={tag} />)}
         {trade.annotation?.notes && (
           <span className="truncate text-muted" title={trade.annotation.notes}>
             {oneLine(trade.annotation.notes)}
           </span>
         )}
-      </span>
-    ),
-  },
-  {
-    label: 'Ticket',
-    sortKey: 'ticket',
-    render: (trade) => (
-      <span className="num block max-w-28 truncate text-muted" title={trade.ticket}>
-        {trade.ticket}
       </span>
     ),
   },
@@ -143,7 +145,9 @@ export const TradeTable: React.FC<TradeTableProps> = ({
     (trade) =>
       trade.open_price != null || trade.close_price != null || trade.duration_seconds != null
   );
-  const columns = [...COLUMNS, ...(hasExecution ? EXECUTION_COLUMNS : []), ...CLOSING_COLUMNS];
+  const columns = [...COLUMNS, ...(hasExecution ? EXECUTION_COLUMNS : []), ...CLOSING_COLUMNS].filter(
+    ({ isFilled, sortKey }) => !isFilled || sortKey === sortBy || trades.some(isFilled)
+  );
 
   const openOnKey = (event: React.KeyboardEvent, tradeId: string) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -152,7 +156,8 @@ export const TradeTable: React.FC<TradeTableProps> = ({
   };
 
   const placeholder = isLoading ? (
-    <div className="space-y-3 p-5" role="status" aria-label="Loading trades">
+    <div className="space-y-3 p-5">
+      <p role="status" className="text-sm text-ink-2">Loading trades…</p>
       {Array.from({ length: 8 }, (_, row) => (
         <Skeleton key={row} className="h-8 w-full" />
       ))}
@@ -195,7 +200,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                         aria-sort={
                           isSorted ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined
                         }
-                        className={`whitespace-nowrap px-3 py-1.5 font-medium first:pl-5 last:pr-5 ${
+                        className={`whitespace-nowrap px-3 py-1.5 font-medium first:pl-5 ${
                           align === 'right' ? 'text-right' : ''
                         }`}
                       >
@@ -216,6 +221,9 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                       </th>
                     );
                   })}
+                  <th scope="col" className="w-10">
+                    <span className="sr-only">Open</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">
@@ -226,18 +234,24 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                     tabIndex={0}
                     onClick={() => onSelectTrade(trade.id)}
                     onKeyDown={(event) => openOnKey(event, trade.id)}
-                    className="cursor-pointer outline-offset-[-2px] transition-colors duration-100 hover:bg-hover"
+                    className="group cursor-pointer outline-offset-[-2px] transition-colors duration-100 hover:bg-hover"
                   >
-                    {columns.map(({ label, align, render }) => (
+                    {columns.map(({ label, align, grows, render }) => (
                       <td
                         key={label}
-                        className={`px-3 py-2.5 first:pl-5 last:pr-5 ${
+                        className={`px-3 py-2.5 first:pl-5 ${
                           align === 'right' ? 'num text-right' : ''
-                        }`}
+                        } ${grows ? 'w-full max-w-0' : 'whitespace-nowrap'}`}
                       >
                         {render(trade)}
                       </td>
                     ))}
+                    <td className="pr-4">
+                      <ChevronRight
+                        className="size-4 text-muted transition-[color,translate] group-hover:translate-x-0.5 group-hover:text-ink"
+                        aria-hidden="true"
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -258,7 +272,10 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                     <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">
                       {trade.symbol || formatDay(trade.close_time, true)}
                     </span>
-                    <Pnl value={trade.net_pnl} className="font-semibold" />
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <Pnl value={trade.net_pnl} className="font-semibold" />
+                      {!compact && <ChevronRight className="size-4 text-muted" aria-hidden="true" />}
+                    </span>
                   </span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     {trade.trade_type && <SideBadge tradeType={trade.trade_type} />}
@@ -273,7 +290,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                       `, held ${formatDuration(trade.duration_seconds)}`}
                   </span>
                   {trade.annotation?.notes && (
-                    <span className="mt-1 line-clamp-1 text-xs text-muted">
+                    <span className="mt-1 line-clamp-2 text-xs text-muted">
                       {oneLine(trade.annotation.notes)}
                     </span>
                   )}
