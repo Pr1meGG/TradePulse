@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,10 +76,9 @@ async def get_calendar(
 async def get_breakdowns(
     params: Filters,
     db: Database,
-    dimension: str = Query(
-        default="symbol",
-        description="symbol, direction, day_of_week, session, duration, result, strategy",
-    ),
+    dimension: Literal[
+        "symbol", "direction", "day_of_week", "session", "duration", "result", "strategy"
+    ] = "symbol",
 ):
     breakdowns = await AnalyticsService.get_breakdowns(db, params, dimension=dimension)
     return APIResponse(success=True, data=breakdowns)

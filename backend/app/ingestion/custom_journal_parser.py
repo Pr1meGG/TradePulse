@@ -1,14 +1,15 @@
 import csv
 import io
 import re
-from datetime import datetime, time, timedelta
+from collections import Counter
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
-import openpyxl
-
+from app.analytics.sessions import resolve_account_timezone, to_account_local_time
 from app.ingestion.base import BaseTradeParser, NormalizedTradeCandidate, ParseResult
 from app.ingestion.normalizer import ValueNormalizer
 from app.ingestion.validator import RowValidator
+from app.ingestion.workbook import FileTooBig, RowLimit, open_workbook
 
 _MONTHS = {
     name: number
@@ -69,6 +70,23 @@ def _side(*texts: str) -> str | None:
     return None
 
 
+class JournalTickets:
+    """Names a row by its day and amount, so it keeps its ticket when the sheet changes.
+
+    A row number would not do: the same row of next month's file is another trade.
+    """
+
+    def __init__(self) -> None:
+        self._seen: Counter[str] = Counter()
+
+    def name(self, day: date | None, pnl: float | None, row: int) -> str:
+        if day is None or pnl is None or not abs(pnl) < 1e13:
+            return f"JRNL_ROW_{row:04d}"  # Not valid, so it is never imported.
+        key = f"JRNL_{day:%Y%m%d}_{round(pnl * 100)}"
+        self._seen[key] += 1  # Two equal trades on one day are two trades.
+        return f"{key}_{self._seen[key]}"
+
+
 class _JournalCalendar:
     """Follows the dates of a hand-kept sheet, where most rows give only the day.
 
@@ -127,11 +145,9 @@ class CustomJournalParser(BaseTradeParser):
                     if any("P/L" in h for h in headers) and any("DATE" in h for h in headers):
                         return True
             else:
-                wb = openpyxl.load_workbook(
-                    io.BytesIO(file_content), data_only=True, read_only=True
-                )
+                wb = open_workbook(file_content)
                 for sheet in wb.worksheets:
-                    for row in sheet.iter_rows(values_only=True, max_row=5):
+                    for row in RowLimit().sheet(sheet, max_row=5):
                         if not row:
                             continue
                         headers = [str(c).upper().strip() for c in row if c is not None]
@@ -140,6 +156,8 @@ class CustomJournalParser(BaseTradeParser):
                             continue
                         if any("P/L" in h for h in headers) and any("DATE" in h for h in headers):
                             return True
+        except FileTooBig:
+            raise
         except Exception:
             return False
         return False
@@ -161,14 +179,16 @@ class CustomJournalParser(BaseTradeParser):
         errors: list[str] = []
 
         try:
-            wb = openpyxl.load_workbook(io.BytesIO(file_content), data_only=True)
+            wb = open_workbook(file_content)
+            limit = RowLimit()
+            tickets = JournalTickets()
             target_sheets: list[Any] = []
 
             for sheet in wb.worksheets:
                 is_expense = False
                 has_pnl = False
                 has_date = False
-                for row in sheet.iter_rows(values_only=True, max_row=5):
+                for row in RowLimit().sheet(sheet, max_row=5):
                     if not row:
                         continue
                     headers = [str(c).upper().strip() for c in row if c is not None]
@@ -205,7 +225,7 @@ class CustomJournalParser(BaseTradeParser):
                 previous_date: datetime | None = None
                 same_day = 0
                 odd_rows: list[int] = []
-                for row_idx, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+                for row_idx, row in enumerate(limit.sheet(sheet), start=1):
                     if not row or all(v is None for v in row):
                         continue
 
@@ -220,12 +240,20 @@ class CustomJournalParser(BaseTradeParser):
 
                     # Col 5 (index 4) is P/L
                     pnl_val = row[4] if len(row) > 4 else None
-                    if not isinstance(pnl_val, (int, float)):
+                    if isinstance(pnl_val, str) and (
+                        "P/L" in pnl_val.upper() or (row[0] is None and weekday is None)
+                    ):
+                        continue  # A heading, or a remark away from the trades.
+                    unreadable = False
+                    try:
+                        pnl = ValueNormalizer.read_number(pnl_val)
+                    except ValueError:
+                        pnl, unreadable = None, True
+                    if pnl is None and not unreadable:
                         continue
                     outcome, result_word = _text(row, 2), _text(row, 3)
-                    if pnl_val == 0 and not outcome and not result_word:
+                    if pnl == 0 and not outcome and not result_word:
                         continue  # A formula waiting for a trade.
-                    pnl = float(pnl_val)
 
                     if day and weekday is not None and day.weekday() != weekday:
                         odd_rows.append(row_idx)
@@ -241,7 +269,7 @@ class CustomJournalParser(BaseTradeParser):
                         else None
                     )
 
-                    ticket = f"JRNL_{sheet.title[:4].strip()}_{day.year if day else 0}_{row_idx:04d}"
+                    ticket = tickets.name(day, pnl, row_idx)
                     comments = _comments(row)
                     trade_type = _side(outcome, *comments[:1])
                     symbol = None
@@ -268,6 +296,10 @@ class CustomJournalParser(BaseTradeParser):
                         net_pnl=pnl,
                         require_execution_fields=False,
                     )
+                    if unreadable:
+                        validation_errors.append(
+                            f"The amount '{str(pnl_val)[:40]}' is not a number"
+                        )
 
                     candidate = NormalizedTradeCandidate(
                         row_number=row_idx,
@@ -306,6 +338,8 @@ class CustomJournalParser(BaseTradeParser):
                         f"{', '.join(map(str, odd_rows))}. The date was used."
                     )
 
+        except FileTooBig:
+            raise
         except Exception as e:
             errors.append(f"Failed to parse custom journal file: {str(e)}")
 
@@ -330,21 +364,27 @@ class CustomJournalParser(BaseTradeParser):
 
         try:
             content_str = file_content.decode("utf-8-sig", errors="ignore")
-            reader = list(csv.reader(io.StringIO(content_str)))
+            reader = list(RowLimit().rows(csv.reader(io.StringIO(content_str))))
+            tickets = JournalTickets()
+            zone = resolve_account_timezone(account_timezone)
+            day_first, warning = ValueNormalizer.day_comes_first(row[0] for row in reader if row)
+            if warning:
+                warnings.append(warning)
 
             for row_idx, row in enumerate(reader[1:], start=2):
                 if not row or all(not str(v).strip() for v in row):
                     continue
 
                 raw_date = row[0].strip() if len(row) > 0 else ""
-                trade_date = ValueNormalizer.parse_datetime(raw_date, account_timezone)
+                trade_date = ValueNormalizer.parse_datetime(raw_date, account_timezone, day_first)
                 pnl = (
                     ValueNormalizer.parse_optional_float(row[4])
                     if len(row) > 4
                     else (ValueNormalizer.parse_optional_float(row[2]) if len(row) > 2 else None)
                 )
 
-                ticket = f"JRNL_CSV_{row_idx:04d}"
+                day = to_account_local_time(trade_date, zone).date() if trade_date else None
+                ticket = tickets.name(day, pnl, row_idx)
                 raw_dir = row[2].strip().lower() if len(row) > 4 else ""
                 trade_type: str | None = None
                 if "sell" in raw_dir or "short" in raw_dir:
@@ -395,6 +435,8 @@ class CustomJournalParser(BaseTradeParser):
                 )
                 candidates.append(candidate)
 
+        except FileTooBig:
+            raise
         except Exception as e:
             errors.append(f"Failed to parse custom journal CSV: {str(e)}")
 

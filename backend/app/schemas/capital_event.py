@@ -3,11 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.trade import TradeDate
+
 
 class CapitalEventCreate(BaseModel):
     event_type: Literal["DEPOSIT", "WITHDRAWAL"]
-    amount: float = Field(gt=0, description="Amount must be greater than zero")
-    event_date: datetime
+    amount: float = Field(gt=0, lt=1e13, description="Amount must be greater than zero")
+    event_date: TradeDate
     notes: str | None = Field(None, max_length=255)
 
 

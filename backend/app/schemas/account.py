@@ -1,6 +1,17 @@
 from datetime import datetime
+from typing import Annotated
+from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+
+def _known_timezone(value: str) -> str:
+    if value not in available_timezones():
+        raise ValueError(f"'{value}' is not a timezone")
+    return value
+
+
+Timezone = Annotated[str, AfterValidator(_known_timezone)]
 
 
 class AccountCreate(BaseModel):
@@ -8,8 +19,8 @@ class AccountCreate(BaseModel):
     broker: str | None = Field(None, max_length=100)
     account_number: str | None = Field(None, max_length=100)
     currency: str = Field(default="INR", max_length=10)
-    source_timezone: str = Field(default="UTC", max_length=50)
-    initial_balance: float | None = Field(None, ge=0)
+    source_timezone: Timezone = Field(default="UTC", max_length=50)
+    initial_balance: float | None = Field(None, ge=0, lt=1e13)
 
 
 class AccountUpdate(BaseModel):
@@ -17,8 +28,8 @@ class AccountUpdate(BaseModel):
     broker: str | None = Field(None, max_length=100)
     account_number: str | None = Field(None, max_length=100)
     currency: str | None = Field(None, max_length=10)
-    source_timezone: str | None = Field(None, max_length=50)
-    initial_balance: float | None = Field(None, ge=0)
+    source_timezone: Timezone | None = Field(None, max_length=50)
+    initial_balance: float | None = Field(None, ge=0, lt=1e13)
     plan: str | None = Field(None, max_length=2000)
     is_active: bool | None = None
 

@@ -58,7 +58,7 @@ async def list_trades(
     tag_id: str | None = None,
     search: str | None = None,
     exclude_demo: bool = False,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=1_000_000),
     page_size: int = Query(default=50, ge=1, le=500),
     sort_by: str = Query(
         default="close_time",
@@ -110,7 +110,7 @@ async def export_trades(
     tag_id: str | None = None,
     search: str | None = None,
     exclude_demo: bool = False,
-    page: int | None = Query(default=None, ge=1),
+    page: int | None = Query(default=None, ge=1, le=1_000_000),
     page_size: int | None = Query(default=None, ge=1, le=500),
     sort_by: str = Query(
         default="close_time",
@@ -141,14 +141,14 @@ async def export_trades(
     return Response(
         content=csv_data,
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=trades_export_{account_id}.csv"},
+        headers={"Content-Disposition": "attachment; filename=trades_export.csv"},
     )
 
 
 @router.get("/{trade_id}", response_model=APIResponse[TradeResponse])
 async def get_trade(
     trade_id: str,
-    account_id: str | None = None,
+    account_id: str,
     db: AsyncSession = Depends(get_db),
 ):
     trade = await TradeService.get_trade(db, trade_id, account_id=account_id)

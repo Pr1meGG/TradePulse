@@ -30,7 +30,7 @@ class AccountService:
         existing = await db.execute(
             select(Account).where(Account.name == data.name, Account.is_active.is_(True))
         )
-        if existing.scalar_one_or_none():
+        if existing.scalars().first():
             raise DuplicateException(f"An active account with name '{data.name}' already exists")
 
         account = Account(
@@ -58,14 +58,14 @@ class AccountService:
                     Account.is_active.is_(True),
                 )
             )
-            if existing.scalar_one_or_none():
+            if existing.scalars().first():
                 raise DuplicateException(
                     f"An active account with name '{data.name}' already exists"
                 )
             account.name = data.name
 
-        if data.broker is not None:
-            account.broker = data.broker
+        if "broker" in data.model_fields_set:
+            account.broker = (data.broker or "").strip() or None
         if data.account_number is not None:
             account.account_number = data.account_number
         if data.currency is not None:

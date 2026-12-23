@@ -137,7 +137,10 @@ class TimeSeriesEngine:
                 )
             ]
 
-        counts, bin_edges = np.histogram(pnls, bins=num_bins)
+        try:
+            counts, bin_edges = np.histogram(pnls, bins=num_bins)
+        except ValueError:  # Huge amounts a few paise apart leave no room between bins.
+            counts, bin_edges = np.histogram(pnls, bins=1)
         bins: list[DistributionBin] = []
 
         for i in range(len(counts)):

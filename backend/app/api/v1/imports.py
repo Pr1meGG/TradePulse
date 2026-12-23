@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import ValidationException
-from app.schemas.common import APIResponse, APIMeta
+from app.schemas.common import APIMeta, APIResponse
 from app.schemas.import_batch import (
     ImportBatchResponse,
     ImportCommitResponse,
@@ -103,7 +103,7 @@ async def delete_import_batch(
 @router.get("", response_model=APIResponse[list[ImportBatchResponse]])
 async def list_imports(
     account_id: str,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=1_000_000),
     page_size: int = Query(default=20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):

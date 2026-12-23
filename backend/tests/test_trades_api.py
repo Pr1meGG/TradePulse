@@ -66,13 +66,13 @@ async def test_trades_query_filters_and_sorting(client: AsyncClient, synthetic_m
 
     # 5. Single Trade Retrieval
     trade_id = search_res["data"][0]["id"]
-    single_res = await client.get(f"/api/v1/trades/{trade_id}")
+    single_res = await client.get(f"/api/v1/trades/{trade_id}?account_id={account_id}")
     assert single_res.status_code == 200
     assert single_res.json()["data"]["id"] == trade_id
     assert single_res.json()["data"]["ticket"] == "41000001"
 
     # Single Trade 404 for non-existent trade
-    bad_trade_res = await client.get("/api/v1/trades/non-existent-trade-id")
+    bad_trade_res = await client.get(f"/api/v1/trades/non-existent-trade-id?account_id={account_id}")
     assert bad_trade_res.status_code == 404
 
     # 6. Annotations Update and Tagging

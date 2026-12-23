@@ -403,17 +403,15 @@ async def test_api_missing_timezone_defaults_to_utc(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_api_invalid_timezone_is_accepted_and_falls_back(client: AsyncClient):
-    """Invalid tz strings don't break account CRUD or analytics; classification falls back to UTC."""
-    acc_id = await _create_account(client, "Bad TZ Book", "Fake/Zone")
-
+async def test_api_refuses_an_unknown_timezone(client: AsyncClient):
+    """A typo would move trades to the wrong day, so say so instead of using UTC."""
+    made = await client.post(
+        "/api/v1/accounts", json={"name": "Bad TZ Book", "source_timezone": "Fake/Zone"}
+    )
+    assert made.status_code == 422
+    acc_id = await _create_account(client, "Good TZ Book", "Asia/Kolkata")
     upd = await client.patch(f"/api/v1/accounts/{acc_id}", json={"source_timezone": "Not/AZone"})
-    assert upd.status_code == 200
-
-    await _add_manual_trade(client, acc_id, "2024-06-08T01:00:00Z", 10.0)
-    res = await client.get(f"/api/v1/analytics/breakdowns?account_id={acc_id}&dimension=day_of_week")
-    assert res.status_code == 200
-    assert res.json()["data"][0]["key"] == "Saturday"  # UTC fallback
+    assert upd.status_code == 422
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.trade_integrity import (
     EXIT_RESULTS,
@@ -34,6 +34,15 @@ def _normalize_symbol(value: object) -> object:
     return value
 
 
+def _sensible_year(value: datetime) -> datetime:
+    if not 1990 <= value.year <= 2100:
+        raise ValueError("the year must be between 1990 and 2100")
+    return value
+
+
+TradeDate = Annotated[datetime, AfterValidator(_sensible_year)]
+
+
 class ManualTradeCreate(BaseModel):
     account_id: str
     symbol: str | None = Field(default=None, max_length=50)
@@ -43,7 +52,7 @@ class ManualTradeCreate(BaseModel):
     strategy: str | None = Field(default=None, max_length=100)
     result: ManualResultValue
     # Legacy dated payload fields (kept for backward compatibility)
-    date: datetime | None = None
+    date: TradeDate | None = None
     logic: str | None = None
     tag_ids: list[str] = Field(default_factory=list, max_length=50)
     # Explicit demo exclusion marker (forces is_progress_eligible=False when True)
@@ -141,8 +150,8 @@ class ManualTradeCreate(BaseModel):
 
 
 class TradeUpdate(BaseModel):
-    close_time: datetime | None = None
-    date: datetime | None = None
+    close_time: TradeDate | None = None
+    date: TradeDate | None = None
     result: ManualResultValue | None = None
     net_pnl: float | None = None
     symbol: str | None = Field(default=None, max_length=50)
@@ -274,7 +283,7 @@ class TradeFilterParams(BaseModel):
     tag_id: str | None = None  # account-scoped
     search: str | None = None
     exclude_demo: bool = False
-    page: int = Field(default=1, ge=1)
+    page: int = Field(default=1, ge=1, le=1_000_000)
     page_size: int = Field(default=50, ge=1, le=500)
     sort_by: str = Field(default="close_time")
     sort_order: str = Field(default="desc")  # asc, desc

@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import (
     Boolean,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -15,6 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.columns import UTCDateTime
 from app.core.database import Base
 from app.models.tag import trade_tags
 
@@ -63,13 +63,13 @@ class Trade(Base):
     )  # 'BUY' or 'SELL'
     quantity: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)
     open_time: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True, index=True
+        UTCDateTime, nullable=True, index=True
     )
     open_price: Mapped[float | None] = mapped_column(Numeric(15, 5), nullable=True)
     stop_loss: Mapped[float | None] = mapped_column(Numeric(15, 5), nullable=True, default=None)
     take_profit: Mapped[float | None] = mapped_column(Numeric(15, 5), nullable=True, default=None)
     close_time: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, index=True
+        UTCDateTime, nullable=False, index=True
     )
     close_price: Mapped[float | None] = mapped_column(Numeric(15, 5), nullable=True)
     duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -81,12 +81,12 @@ class Trade(Base):
     pnl_percentage: Mapped[float | None] = mapped_column(Numeric(10, 4), nullable=True)
     pips: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime,
         nullable=False,
         default=lambda: datetime.now(UTC),
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime,
         nullable=False,
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),

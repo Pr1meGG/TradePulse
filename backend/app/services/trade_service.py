@@ -280,8 +280,8 @@ class TradeService:
             sort_expr = sort_col
 
         if sort_order == "asc":
-            return query.order_by(sort_expr.asc(), Trade.id.asc())
-        return query.order_by(sort_expr.desc(), Trade.id.desc())
+            return query.order_by(sort_expr.asc().nulls_last(), Trade.id.asc())
+        return query.order_by(sort_expr.desc().nulls_last(), Trade.id.desc())
 
     @staticmethod
     async def get_account_strategies(

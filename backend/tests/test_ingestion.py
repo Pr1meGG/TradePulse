@@ -233,8 +233,8 @@ def test_value_normalizer():
     # Trade types
     assert ValueNormalizer.parse_trade_type("buy") == "BUY"
     assert ValueNormalizer.parse_trade_type("short") == "SELL"
-    assert ValueNormalizer.parse_trade_type("SELL LIMIT") == "SELL"
-    assert ValueNormalizer.parse_trade_type("unknown") == "BUY"
+    assert ValueNormalizer.parse_trade_type("SELL LIMIT") is None
+    assert ValueNormalizer.parse_trade_type("unknown") is None
 
     # Symbols
     assert ValueNormalizer.parse_symbol("xauusd.pro") == "XAUUSD"
