@@ -4,6 +4,7 @@ import { Eye, EyeOff, Plus, Settings } from 'lucide-react';
 import { analyticsApi } from '../../api/analyticsApi';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { usePreferencesStore } from '../../stores/usePreferencesStore';
+import { useSession } from '../session/useSession';
 import { Button } from '../ui/Button';
 import { BrandMark } from './BrandMark';
 import { NavLinks } from './NavLinks';
@@ -33,6 +34,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
     enabled: !!selectedAccountId,
   });
 
+  const isDemo = useSession()?.mode === 'demo';
   const total = selectedAccountId ? summary?.total_trades : undefined;
   const tradeCount =
     typeof total === 'number' ? (total > 9999 ? '9999+' : total.toLocaleString('en-IN')) : null;
@@ -53,11 +55,16 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
         <button
           type="button"
           onClick={() => goTo('dashboard')}
-          aria-label="TradePulse, go to the dashboard"
+          aria-label={`TradePulse${isDemo ? ' demo' : ''}, go to the dashboard`}
           className="flex h-10 shrink-0 items-center gap-2.5 justify-self-start rounded-full px-1 text-[1.0625rem] font-bold leading-none tracking-tight lg:pr-3"
         >
           <BrandMark />
           <span className="hidden lg:inline">TradePulse</span>
+          {isDemo && (
+            <span className="rounded-md bg-warn-soft px-1.5 py-1 text-xs font-semibold tracking-normal text-warn" title="Made-up trades. Changes are not saved.">
+              Demo
+            </span>
+          )}
         </button>
 
         <NavLinks

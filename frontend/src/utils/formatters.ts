@@ -5,6 +5,18 @@ export function setAmountsHidden(hidden: boolean): void {
   amountsHidden = hidden;
 }
 
+let bookTimezone: string | undefined;
+
+/** Dates and times are shown on the open book's clock, the one its calendar uses. */
+export function setBookTimezone(timeZone: string | undefined): void {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    bookTimezone = timeZone;
+  } catch {
+    bookTimezone = 'UTC'; // As the server treats a timezone it does not know.
+  }
+}
+
 const maskedAmount = (value: number) => `${value < 0 ? '-' : ''}₹••••`;
 
 export function formatCurrency(
@@ -111,6 +123,7 @@ export function formatDateTime(isoString: string | null | undefined): string {
       minute: '2-digit',
       second: '2-digit',
       hour12: false,
+      timeZone: bookTimezone,
     });
   } catch {
     return isoString;
@@ -134,6 +147,8 @@ export function formatDay(isoString: string, withYear = false): string {
   return date.toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
+    // A plain day has no clock to move it.
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(isoString) ? 'UTC' : bookTimezone,
     ...(withYear ? { year: 'numeric' } : {}),
   });
 }
@@ -142,11 +157,11 @@ export function formatDay(isoString: string, withYear = false): string {
 export function formatTime(isoString: string): string {
   const date = new Date(isoString);
   if (isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: bookTimezone });
 }
 
-function zonedMidnight(date: string, timeZone: string): number {
-  const wallClock = Date.parse(`${date}T00:00:00Z`);
+function zonedInstant(clock: string, timeZone: string): number {
+  const wallClock = Date.parse(`${clock}Z`);
   const offsetAt = (instant: number) => {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -173,20 +188,34 @@ function zonedMidnight(date: string, timeZone: string): number {
 export function zonedDayRange(date: string, timeZone: string): { start: string; end: string } {
   const nextDay = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return {
-    start: new Date(zonedMidnight(date, timeZone)).toISOString(),
+    start: new Date(zonedInstant(`${date}T00:00:00`, timeZone)).toISOString(),
     // The API stores microseconds, so close the last millisecond too.
-    end: new Date(zonedMidnight(nextDay, timeZone) - 1).toISOString().replace('.999Z', '.999999Z'),
+    end: new Date(zonedInstant(`${nextDay}T00:00:00`, timeZone) - 1).toISOString().replace('.999Z', '.999999Z'),
   };
 }
 
 /** The calendar day (YYYY-MM-DD) an instant falls on in `timeZone`. */
-export function zonedDay(instant: string | Date, timeZone: string): string {
+export function zonedDay(instant: string | Date, timeZone: string | undefined): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(new Date(instant));
+}
+
+/** An instant as a date and time field shows it, on the book's clock. */
+export function toClockInput(instant: string | null | undefined): string {
+  const date = new Date(instant ?? NaN);
+  if (isNaN(date.getTime())) return '';
+  const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: bookTimezone });
+  return `${zonedDay(date, bookTimezone)}T${time}`;
+}
+
+/** The instant a date and time field stands for, on the book's clock. */
+export function fromClockInput(clock: string): string | null {
+  const instant = bookTimezone ? zonedInstant(clock, bookTimezone) : Date.parse(clock);
+  return isNaN(instant) ? null : new Date(instant).toISOString();
 }
 
 /** A note of several lines, for a place that has room for one. */

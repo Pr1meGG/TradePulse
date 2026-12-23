@@ -4,14 +4,17 @@ import { Notice } from '../ui/Notice';
 interface FileDropzoneProps {
   onFileSelect: (file: File) => void;
   isLoading?: boolean;
+  maxBytes?: number;
   selectButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
 export const FileDropzone: React.FC<FileDropzoneProps> = ({
   onFileSelect,
   isLoading = false,
+  maxBytes = 15 * 1024 * 1024,
   selectButtonRef,
 }) => {
+  const limit = `${Math.floor(maxBytes / 1024 / 1024)} MB`;
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -31,8 +34,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
       return;
     }
 
-    if (file.size > 15 * 1024 * 1024) {
-      setError('File size exceeds the 15 MB limit.');
+    if (file.size > maxBytes) {
+      setError(`File size exceeds the ${limit} limit.`);
       return;
     }
 
@@ -74,7 +77,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         <div className="min-w-0">
           <p className="text-xl font-semibold text-ink">Drop broker trade log or browse</p>
           <p className="mt-1 max-w-[62ch] text-sm text-muted">
-            Supports MetaTrader 4 / MetaTrader 5 exports and custom journal spreadsheets. Use .xlsx or .csv, up to 15 MB.
+            Supports MetaTrader 4 / MetaTrader 5 exports and custom journal spreadsheets. Use .xlsx or .csv, up to {limit}.
           </p>
         </div>
         <button

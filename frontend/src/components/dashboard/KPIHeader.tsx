@@ -72,10 +72,23 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
               )}
             </p>
           </div>
-          <p className="num pb-1 text-sm text-white/90">
-            <strong className="font-semibold text-white">{formatNumber(summary.total_trades, 0)}</strong> closed trades
-          </p>
+          <div className="text-right">
+            <h2 className="text-sm text-white/90">Win rate</h2>
+            <p className="num text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.25rem]">
+              {formatPercent(summary.win_rate, 1)}
+            </p>
+          </div>
         </div>
+        <p className="num flex flex-wrap justify-between gap-x-4 text-sm text-white/90">
+          <span>
+            <strong className="font-semibold text-white">{formatNumber(summary.total_trades, 0)}</strong> closed trades
+          </span>
+          <span className="flex gap-x-2.5">
+            <span>{summary.winning_trades} won</span>
+            <span>{summary.losing_trades} lost</span>
+            {summary.breakeven_trades > 0 && <span>{summary.breakeven_trades} breakeven</span>}
+          </span>
+        </p>
         {showProgress && (
           <div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
@@ -94,10 +107,8 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
       <ResultsCard summary={summary} onSelectResult={onSelectResult} />
 
       <dl className="grid min-w-0 grid-cols-2 card rounded-xl bg-surface lg:col-span-2 lg:grid-cols-4">
-          <Metric label="Win rate" value={formatPercent(summary.win_rate, 1)}>
-            <span>{summary.winning_trades} won</span>
-            <span>{summary.losing_trades} lost</span>
-            {summary.breakeven_trades > 0 && <span>{summary.breakeven_trades} breakeven</span>}
+          <Metric label="Average win" value={formatCurrency(summary.avg_win, currency)} tone="text-gain">
+            <span>Average loss {formatCurrency(Math.abs(summary.avg_loss), currency)}</span>
           </Metric>
           <Metric
             label="Profit factor"

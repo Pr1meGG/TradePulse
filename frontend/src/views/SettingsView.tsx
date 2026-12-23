@@ -11,8 +11,10 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
 import { useToastStore } from '../stores/useToastStore';
-import { BookOpen, FileSpreadsheet, SlidersHorizontal, Tags, Trash2 } from 'lucide-react';
+import { BookOpen, FileSpreadsheet, KeyRound, SlidersHorizontal, Tags, Trash2 } from 'lucide-react';
 import { START_PANELS, usePreferencesStore } from '../stores/usePreferencesStore';
+import { LoginSection } from '../components/session/LoginSection';
+import { useSession } from '../components/session/useSession';
 import { TagsView } from './TagsView';
 
 const TIMEZONES = [
@@ -33,12 +35,14 @@ const SECTIONS = [
   { id: 'delete', label: 'Delete book', hint: 'Remove it for good', icon: Trash2 },
 ] as const;
 
+const LOGIN_SECTION = { id: 'login', label: 'Login', hint: 'Password and sign out', icon: KeyRound } as const;
+
 const AMOUNT_OPTIONS = [
   { id: 'show', label: 'Show' },
   { id: 'hide', label: 'Hide' },
 ] as const;
 
-export type SettingsSection = (typeof SECTIONS)[number]['id'];
+export type SettingsSection = (typeof SECTIONS)[number]['id'] | 'login';
 
 interface SettingsViewProps {
   initialSection?: SettingsSection;
@@ -50,6 +54,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
   const { selectedAccountId, setSelectedAccountId } = useAccountStore();
   const { addToast } = useToastStore();
   const queryClient = useQueryClient();
+  const isPrivate = useSession()?.mode === 'private';
+  const sections = isPrivate ? [...SECTIONS.slice(0, -1), LOGIN_SECTION, ...SECTIONS.slice(-1)] : SECTIONS;
 
   const [name, setName] = useState('');
   const [broker, setBroker] = useState('');
@@ -126,7 +132,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
   });
 
   if (!selectedAccountId) {
-    return <NoAccountState description="Settings belong to a book. Create one to set its name, broker and timezone." />;
+    return (
+      <div className="page">
+        <NoAccountState description="Settings belong to a book. Create one to set its name, broker and timezone." />
+        {isPrivate && <LoginSection />}
+      </div>
+    );
   }
 
   const handleSave = (e: React.FormEvent) => {
@@ -148,7 +159,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
           aria-label="Settings sections"
           className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col md:overflow-visible"
         >
-          {SECTIONS.map(({ id, label, hint, icon: Icon }) => (
+          {sections.map(({ id, label, hint, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -193,6 +204,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
             </Field>
             <Field label="Broker timezone" hint="Decides which day a trade falls on in the calendar.">
               <select value={sourceTimezone} onChange={(e) => setSourceTimezone(e.target.value)} className="field">
+                {/* A book made elsewhere can have another one. Keep it on the list. */}
+                {!TIMEZONES.some((tz) => tz.value === sourceTimezone) && (
+                  <option value={sourceTimezone}>{sourceTimezone}</option>
+                )}
                 {TIMEZONES.map((tz) => (
                   <option key={tz.value} value={tz.value}>
                     {tz.label}
@@ -220,6 +235,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
               </div>
             </Card>
           )}
+
+          {section === 'login' && <LoginSection />}
 
           {section === 'display' && (
             <Card className="panel panel-hug">

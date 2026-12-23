@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
@@ -210,6 +210,10 @@ export const TradesView: React.FC<TradesViewProps> = ({
   // Up and down walk the list while a trade is open beside it.
   const isWide = useIsWide();
   const isSplit = isWide && !!selectedTradeId;
+  const isEditingRef = useRef(false);
+  const setIsEditing = useCallback((isEditing: boolean) => {
+    isEditingRef.current = isEditing;
+  }, []);
   const stepRef = useRef(stepTo);
   useEffect(() => {
     stepRef.current = stepTo;
@@ -340,13 +344,25 @@ export const TradesView: React.FC<TradesViewProps> = ({
         onPageChange={(p) => updateList({ page: p })}
         onPageSizeChange={(s) => updateList({ page_size: s, page: 1 })}
         onSortChange={handleSortChange}
-        onSelectTrade={(id) => onSelectTrade(id)}
+        onSelectTrade={(id) => {
+          if (id === selectedTradeId) return;
+          if (isEditingRef.current) {
+            addToast({
+              title: 'You are editing a trade',
+              description: 'Save or cancel your changes first.',
+              type: 'info',
+            });
+            return;
+          }
+          onSelectTrade(id);
+        }}
       />
 
       {selectedTradeId && (
         <TradeDetailDrawer
           key={isSplit ? selectedTradeId : 'drawer'}
           docked={isSplit}
+          onEditingChange={setIsEditing}
           tradeId={selectedTradeId}
           accountId={selectedAccountId}
           currency={currency}

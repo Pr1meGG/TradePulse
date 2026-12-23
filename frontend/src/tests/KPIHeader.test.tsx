@@ -51,7 +51,8 @@ describe('KPIHeader Component', () => {
     expect(screen.getByText(/₹409\.76 won/)).toBeInTheDocument();
     expect(screen.getByText(/₹308\.36 lost/)).toBeInTheDocument();
 
-    // Verify Win Rate & TSL badge
+    // Win rate sits beside the net result, not in the strip below
+    expect(screen.getByRole('heading', { name: 'Win rate' })).toBeInTheDocument();
     expect(screen.getByText('60.7%')).toBeInTheDocument();
     expect(screen.getByText('82 won')).toBeInTheDocument();
     expect(screen.getByText('52 lost')).toBeInTheDocument();

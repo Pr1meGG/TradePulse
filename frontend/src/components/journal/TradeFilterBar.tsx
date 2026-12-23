@@ -49,7 +49,7 @@ function describeDateRange(
   timezone: string,
   appliedPreset?: AppliedPreset
 ): { value: DatePreset['value'] | 'CUSTOM'; label?: string } {
-  if (day) return { value: 'CUSTOM', label: formatDay(`${day}T12:00:00`, true) };
+  if (day) return { value: 'CUSTOM', label: formatDay(day, true) };
   if (!start_date && !end_date) return { value: 'ALL' };
   if (!start_date) return { value: 'CUSTOM', label: `Through ${dayOf(end_date!, timezone)}` };
   if (!end_date) return { value: 'CUSTOM', label: `Since ${dayOf(start_date, timezone)}` };

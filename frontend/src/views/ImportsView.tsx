@@ -14,6 +14,7 @@ import { Modal } from '../components/ui/Modal';
 import { Notice } from '../components/ui/Notice';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
+import { useSession } from '../components/session/useSession';
 import { useToastStore } from '../stores/useToastStore';
 import { formatDateTime } from '../utils/formatters';
 
@@ -53,12 +54,13 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
   const isCurrentSelection = (version: number) =>
     selectionVersion.current === version && useAccountStore.getState().selectedAccountId === accountId;
 
+  const maxUploadBytes = useSession()?.max_upload_bytes;
   const { data: account } = useQuery({
     queryKey: ['account', accountId],
     queryFn: () => accountsApi.getAccount(accountId),
   });
 
-  const { data: batches = [], isLoading: isBatchesLoading } = useQuery({
+  const { data: batches = [], isLoading: isBatchesLoading, isError: isBatchesError, refetch: refetchBatches } = useQuery({
     queryKey: ['imports', accountId],
     queryFn: () => importsApi.getImportBatches(accountId),
   });
@@ -175,6 +177,7 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
       />
 
       <FileDropzone
+          maxBytes={maxUploadBytes}
         onFileSelect={handleFileSelect}
         isLoading={previewMutation.isPending}
         selectButtonRef={fileButtonRef}
@@ -186,6 +189,8 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
       <div key={panel} className="panel enter-rise">
         {panel === 'history' ? (
           <ImportHistoryTable
+          isError={isBatchesError}
+          onRetry={() => void refetchBatches()}
             batches={batches}
             isLoading={isBatchesLoading}
             onDeleteBatch={(batch) => setBatchToDelete(batch)}

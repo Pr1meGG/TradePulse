@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatCurrency, formatDuration, formatNumber, formatPercent } from './formatters';
+import { afterEach, describe, expect, it } from 'vitest';
+import { formatCurrency, formatDay, formatDuration, formatTime, fromClockInput, setBookTimezone, toClockInput, formatNumber, formatPercent } from './formatters';
 
 describe('formatters', () => {
   describe('formatCurrency', () => {
@@ -45,6 +45,29 @@ describe('formatters', () => {
       expect(formatDuration(125)).toBe('2m 5s');
       expect(formatDuration(3665)).toBe('1h 1m');
       expect(formatDuration(90000)).toBe('1d 1h');
+    });
+  });
+
+  describe('the book timezone', () => {
+    afterEach(() => setBookTimezone(undefined));
+
+    it('shows a trade on the day its book does', () => {
+      setBookTimezone('America/New_York');
+      expect(formatDay('2025-06-18T02:00:00Z')).toBe('17 Jun');
+      expect(formatTime('2025-06-18T02:00:00Z')).toBe('22:00');
+      setBookTimezone('Pacific/Auckland');
+      expect(formatDay('2025-06-18')).toBe('18 Jun');
+    });
+
+    it.each(['Asia/Kolkata', 'America/New_York', 'UTC'])('edits a time in %s without moving it', (zone) => {
+      setBookTimezone(zone);
+      const at = '2025-06-18T18:30:00.000Z';
+      expect(fromClockInput(toClockInput(at))).toBe(at);
+    });
+
+    it('survives a timezone the browser does not know', () => {
+      setBookTimezone('Not/AZone');
+      expect(formatDay('2025-06-18T02:00:00Z')).toBe('18 Jun');
     });
   });
 });

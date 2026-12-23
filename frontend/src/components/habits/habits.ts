@@ -25,7 +25,7 @@ export function mentionsHabit(note: string, words: string | null | undefined): b
     .split(',')
     .map((word) => word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .filter(Boolean);
-  return found.length > 0 && new RegExp(`\\b(?:${found.join('|')})`, 'i').test(note);
+  return found.length > 0 && new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(?:${found.join('|')})`, 'iu').test(note);
 }
 
 export function useAccountTags(accountId: string | null) {

@@ -5,12 +5,13 @@ import { accountsApi } from './api/accountsApi';
 import { AppLayout } from './components/layout/AppLayout';
 import type { NavDestination, NavNavigateOptions } from './components/layout/navigation';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { SessionGate } from './components/session/SessionGate';
 import { Skeleton } from './components/ui/Skeleton';
 import { useFilterStore } from './stores/useFilterStore';
 import { useToastStore } from './stores/useToastStore';
 import { usePreferencesStore } from './stores/usePreferencesStore';
 import type { LedgerFilter } from './types/trade';
-import { zonedDayRange } from './utils/formatters';
+import { setBookTimezone, zonedDayRange } from './utils/formatters';
 
 // Each screen loads the first time it is opened.
 const DashboardView = lazy(() =>
@@ -121,6 +122,8 @@ const AppContent: React.FC = () => {
 
   // The calendar groups by the account's timezone, so the ledger must too.
   const accountTimezone = accounts.find((a) => a.id === selectedAccountId)?.source_timezone;
+  // Read by the formatters while the screens below draw, like the amounts switch.
+  setBookTimezone(accountTimezone);
   const openLedger = (filter: LedgerFilter) => {
     if (!selectedAccountId) return;
     handleNavigate('trades');
@@ -196,7 +199,9 @@ const AppContent: React.FC = () => {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppContent />
+      <SessionGate>
+        <AppContent />
+      </SessionGate>
     </QueryClientProvider>
   );
 }

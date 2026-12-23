@@ -9,6 +9,8 @@ import { Undo2 } from 'lucide-react';
 interface ImportHistoryTableProps {
   batches: ImportBatch[];
   isLoading?: boolean;
+  onRetry?: () => void;
+  isError?: boolean;
   onDeleteBatch?: (batch: ImportBatch) => void;
   deletingBatchId?: string | null;
 }
@@ -16,6 +18,8 @@ interface ImportHistoryTableProps {
 export const ImportHistoryTable: React.FC<ImportHistoryTableProps> = ({
   batches,
   isLoading = false,
+  isError = false,
+  onRetry,
   onDeleteBatch,
   deletingBatchId,
 }) => {
@@ -28,6 +32,11 @@ export const ImportHistoryTable: React.FC<ImportHistoryTableProps> = ({
 
       {isLoading ? (
         <div className="py-8 text-sm text-muted">Loading imports...</div>
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 py-4 text-sm text-muted">
+          Your imports could not be loaded.
+          <Button size="sm" onClick={onRetry}>Try again</Button>
+        </div>
       ) : batches.length === 0 ? (
         <div className="py-4 text-sm text-muted">
           No files imported into this book yet.

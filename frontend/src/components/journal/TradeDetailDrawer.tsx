@@ -19,6 +19,8 @@ import {
   formatDuration,
   formatPrice,
   formatTime,
+  fromClockInput,
+  toClockInput,
 } from '../../utils/formatters';
 import { HabitPicker } from '../habits/HabitPicker';
 import { isHabit } from '../habits/habits';
@@ -34,7 +36,6 @@ import {
   type ManualTradeFieldErrors,
   type ManualTradeFormValues,
   matchStrategyOption,
-  toDateTimeLocalInput,
   validateManualTradeForm,
   validateNetPnl,
 } from './manualTradeHelpers';
@@ -42,6 +43,24 @@ import { ResultBadge, SideBadge, StrategyChip } from './TradeBadges';
 import { Check, ChevronDown, ChevronUp, Pencil, Star, Trash2, X } from 'lucide-react';
 
 const formatClock = (iso: string) => `${formatDay(iso, true)}, ${formatTime(iso)}`;
+
+interface Review {
+  notes: string;
+  rating: number | null;
+  tagIds: string[];
+}
+
+const savedReview = (trade: Trade): Review => ({
+  notes: trade.annotation?.notes || '',
+  rating: trade.annotation?.rating ?? null,
+  tagIds: trade.tags?.map((tag) => tag.id) ?? [],
+});
+
+const isSameReview = (a: Review, b: Review) =>
+  a.notes.trim() === b.notes.trim() &&
+  a.rating === b.rating &&
+  a.tagIds.length === b.tagIds.length &&
+  a.tagIds.every((id) => b.tagIds.includes(id));
 
 interface TradeDetailDrawerProps {
   tradeId: string | null;
@@ -53,6 +72,8 @@ interface TradeDetailDrawerProps {
   onNext?: () => void;
   /** Beside the list instead of over it. Mount one per trade: it saves its review when it goes. */
   docked?: boolean;
+  /** Told when the edit form opens and closes. */
+  onEditingChange?: (isEditing: boolean) => void;
 }
 
 export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
@@ -63,6 +84,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   onPrevious,
   onNext,
   docked = false,
+  onEditingChange,
 }) => {
   const queryClient = useQueryClient();
   const { addToast } = useToastStore();
@@ -93,13 +115,14 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   const editSubmitIdRef = useRef<number>(0);
   const activeEditSubmitIdRef = useRef<number | null>(null);
   const lastPopulatedKeyRef = useRef<string | null>(null);
+  const loadedReviewRef = useRef<Review | null>(null);
 
   const legacyResultLabelId = useId();
 
   // Delete modal state
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
 
-  const { data: trade, isLoading } = useQuery({
+  const { data: trade, isLoading, isError, refetch } = useQuery({
     queryKey: ['trade', tradeId],
     queryFn: () => (tradeId ? tradesApi.getTrade(tradeId, accountId) : null),
     enabled: !!tradeId,
@@ -151,7 +174,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
         result: isExitResult(currentTrade.result) ? currentTrade.result : '',
       });
     } else {
-      const localIso = toDateTimeLocalInput(currentTrade.close_time);
+      const localIso = toClockInput(currentTrade.close_time);
       setEditDate(localIso);
       setEditInitialDate(localIso);
       // Preserve legacy WIN/LOSS/null as unclassified; never guess an exit
@@ -183,10 +206,18 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     if (!trade) return;
     const contextKey = `${accountId}:${trade.id}`;
     const isNewRecord = lastPopulatedKeyRef.current !== contextKey;
+    const saved = savedReview(trade);
+    // A reload after a save must not replace what has been typed since.
+    const isUntouched =
+      !loadedReviewRef.current ||
+      isSameReview({ notes, rating, tagIds: selectedTagIds }, loadedReviewRef.current);
+    if (isNewRecord || isUntouched) {
+      setNotes(saved.notes);
+      setRating(saved.rating);
+      setSelectedTagIds(saved.tagIds);
+    }
+    loadedReviewRef.current = saved;
     if (isNewRecord || !isEditing) {
-      setNotes(trade.annotation?.notes || '');
-      setRating(trade.annotation?.rating ?? null);
-      setSelectedTagIds(trade.tags ? trade.tags.map((t) => t.id) : []);
       populateEditForm(trade);
       if (isNewRecord) {
         setIsEditing(false);
@@ -313,13 +344,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     },
   });
 
-  const savedTagIds = trade?.tags?.map((tag) => tag.id) ?? [];
   const hasUnsavedReview =
-    !!trade &&
-    (notes !== (trade.annotation?.notes || '') ||
-      rating !== (trade.annotation?.rating ?? null) ||
-      selectedTagIds.length !== savedTagIds.length ||
-      selectedTagIds.some((id) => !savedTagIds.includes(id)));
+    !!trade && !isSameReview({ notes, rating, tagIds: selectedTagIds }, savedReview(trade));
 
   // Escape must not throw away a half-written review or an open edit.
   useDialog(panelRef, {
@@ -345,6 +371,11 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
         : null;
   });
   useEffect(() => () => saveOnLeaveRef.current?.(), []);
+
+  useEffect(() => {
+    onEditingChange?.(isEditing);
+    return () => onEditingChange?.(false);
+  }, [isEditing, onEditingChange]);
 
   if (!tradeId) return null;
 
@@ -401,10 +432,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
         symbol: editLegacySymbol.trim() ? editLegacySymbol.trim().toUpperCase() : null,
       };
       if (editDate && editDate !== editInitialDate) {
-        const parsedDate = new Date(editDate);
-        if (!isNaN(parsedDate.getTime())) {
-          payload.date = parsedDate.toISOString();
-        }
+        const date = fromClockInput(editDate);
+        if (date) payload.date = date;
       }
       // Never guess an exit or overwrite legacy WIN/LOSS/null unless explicitly changed
       if (editLegacyResult && isExitResult(editLegacyResult) && editLegacyResult !== trade.result) {
@@ -569,7 +598,12 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
             </div>
           </div>
 
-          {isLoading || !trade ? (
+          {isError && !trade ? (
+            <div role="alert" className="flex-1 space-y-3 p-5 text-sm text-muted">
+              <p>This trade could not be loaded.</p>
+              <Button onClick={() => void refetch()}>Try again</Button>
+            </div>
+          ) : isLoading || !trade ? (
             <p role="status" className="flex-1 p-5 text-sm text-muted">
               Loading trade...
             </p>
@@ -839,7 +873,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               variant="primary"
               onClick={handleSaveAnnotations}
               isLoading={updateAnnotationMutation.isPending}
-              disabled={isLoading}
+              disabled={!trade}
             >
               {updateAnnotationMutation.isPending ? 'Saving...' : 'Save review'}
             </Button>

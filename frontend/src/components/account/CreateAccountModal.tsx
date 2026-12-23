@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { extractApiErrorMessage } from '../journal/manualTradeHelpers';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
@@ -38,7 +39,7 @@ export const CreateAccountModal: React.FC = () => {
       addToast({
         type: 'error',
         title: 'Not created',
-        description: err.message,
+        description: extractApiErrorMessage(err, 'Try again.'),
       });
     },
   });

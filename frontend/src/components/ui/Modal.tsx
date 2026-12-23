@@ -51,11 +51,17 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div
         className="enter-fade fixed inset-0 bg-scrim backdrop-blur-[2px]"
-        onClick={dismissDisabled ? undefined : onClose}
+        // A stray click must not throw away what was typed.
+        onClick={() => {
+          if (!dismissDisabled && panelRef.current?.dataset.typed === undefined) onClose();
+        }}
         aria-hidden="true"
       />
       <div
         ref={panelRef}
+        onInput={(event) => {
+          event.currentTarget.dataset.typed = '';
+        }}
         tabIndex={manageFocus ? -1 : undefined}
         className={`enter-rise relative z-10 flex max-h-[92dvh] w-full flex-col glass rounded-t-[22px] outline-none sm:rounded-[22px] ${widthClass}`}
       >

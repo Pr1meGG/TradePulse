@@ -11,6 +11,13 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+let onSignedOut: (() => void) | null = null;
+
+/** Called when the server says the session has ended. Set by SessionGate. */
+export function setOnSignedOut(handler: (() => void) | null): void {
+  onSignedOut = handler;
+}
+
 apiClient.interceptors.request.use((config) => {
   // Add client-side request correlation ID if not present
   if (!config.headers['X-Request-ID']) {
@@ -27,6 +34,7 @@ apiClient.interceptors.response.use(
     const errorData = error.response?.data;
     const message = errorData?.error?.message || error.message || 'An unexpected error occurred';
     console.error(`[API Error] ${error.config?.url}:`, message, errorData?.error?.details);
+    if (errorData?.error?.code === 'SIGN_IN_REQUIRED') onSignedOut?.();
     return Promise.reject(error);
   }
 );
