@@ -20,6 +20,11 @@ export default defineConfig({
       },
     },
   },
+  // The built app, as shared through a tunnel. It uses the proxy and hosts above.
+  preview: {
+    port: 4173,
+    headers: { 'X-Robots-Tag': 'noindex, nofollow' },
+  },
   test: {
     globals: true,
     environment: 'jsdom',

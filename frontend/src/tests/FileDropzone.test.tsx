@@ -43,6 +43,6 @@ describe('FileDropzone Component', () => {
 
     fireEvent.change(input);
     expect(onFileSelect).not.toHaveBeenCalled();
-    expect(screen.getByText(/Unsupported file extension/i)).toBeInTheDocument();
+    expect(screen.getByText(/This file type cannot be read/i)).toBeInTheDocument();
   });
 });

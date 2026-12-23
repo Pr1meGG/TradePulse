@@ -1,29 +1,48 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
 import { accountsApi } from '../api/accountsApi';
 import { buildTradeQueryParams, tradesApi } from '../api/tradesApi';
-import type { TradeFilterState } from '../types/trade';
-import { TradeFilterBar } from '../components/journal/TradeFilterBar';
+import type { TradeFilters, TradeFilterState } from '../types/trade';
+import { SharedFilterBar } from '../components/filters/SharedFilterBar';
 import { TradeTable } from '../components/journal/TradeTable';
 import { TradeDetailDrawer } from '../components/journal/TradeDetailDrawer';
 import { extractApiErrorMessage } from '../components/journal/manualTradeHelpers';
-import { Button } from '../components/ui/Button';
+import { NoAccountState } from '../components/ui/EmptyState';
+import { filtersOf, useFilterStore } from '../stores/useFilterStore';
 import { useToastStore } from '../stores/useToastStore';
-import { Plus, AlertCircle } from 'lucide-react';
 
 interface TradesViewProps {
   selectedTradeId: string | null;
   onSelectTrade: (id: string | null) => void;
-  preset?: 'ledger' | 'recent';
 }
 
-function createDefaultFilters(accountId: string): TradeFilterState {
+/** Room for the list and the open trade side by side. */
+const WIDE = '(min-width: 1024px)';
+const useIsWide = () =>
+  useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia?.(WIDE);
+      query?.addEventListener('change', onChange);
+      return () => query?.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia?.(WIDE).matches ?? false
+  );
+
+const isPhone = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
+
+/** How the list is shown. What it shows comes from the shared filters. */
+type ListState = Pick<TradeFilterState, 'account_id' | 'page' | 'page_size' | 'sort_by' | 'sort_order'> & {
+  /** The filters this page number belongs to. New filters start at page 1. */
+  pageOf?: TradeFilters;
+};
+
+function createDefaultList(accountId: string): ListState {
   return {
     account_id: accountId,
     page: 1,
-    page_size: 25,
+    page_size: isPhone() ? 10 : 25,
     sort_by: 'close_time',
     sort_order: 'desc',
   };
@@ -37,18 +56,13 @@ function sanitizeFilenameSegment(value: string): string {
 export const TradesView: React.FC<TradesViewProps> = ({
   selectedTradeId,
   onSelectTrade,
-  preset = 'ledger',
 }) => {
-  const {
-    selectedAccountId,
-    setCreateAccountModalOpen,
-  } = useAccountStore();
+  const { selectedAccountId } = useAccountStore();
   const { addToast } = useToastStore();
   const [exportingSignature, setExportingSignature] = useState<string | null>(null);
 
-  const [filters, setFilters] = useState<TradeFilterState>(() =>
-    createDefaultFilters(selectedAccountId || '')
-  );
+  const shared = useFilterStore((state) => filtersOf(state, selectedAccountId));
+  const [list, setList] = useState<ListState>(() => createDefaultList(selectedAccountId || ''));
 
   const exportAbortRef = useRef<AbortController | null>(null);
   const exportTokenRef = useRef(0);
@@ -61,15 +75,15 @@ export const TradesView: React.FC<TradesViewProps> = ({
   };
 
   // Derive account-aligned filters synchronously so Account A filters never pair with Account B.
-  const activeFilters = useMemo<TradeFilterState>(
-    () =>
-      selectedAccountId && filters.account_id === selectedAccountId
-        ? filters
-        : createDefaultFilters(selectedAccountId || ''),
-    [selectedAccountId, filters]
-  );
+  const activeFilters = useMemo<TradeFilterState>(() => {
+    const { pageOf, ...view } =
+      selectedAccountId && list.account_id === selectedAccountId
+        ? list
+        : createDefaultList(selectedAccountId || '');
+    return { ...view, ...shared, page: pageOf === shared ? view.page : 1 };
+  }, [selectedAccountId, list, shared]);
 
-  // Shared canonical parameter payload wired identically to GET /trades and GET /trades/export.
+  // Shared canonical parameter payload for GET /trades; the export drops its page.
   const requestParams = useMemo(
     () => (selectedAccountId ? buildTradeQueryParams(activeFilters) : null),
     [selectedAccountId, activeFilters]
@@ -126,10 +140,12 @@ export const TradesView: React.FC<TradesViewProps> = ({
       ? Math.min(activeFilters.page, totalPages)
       : activeFilters.page;
 
-  const exportRequestParams = useMemo(
-    () => (requestParams ? { ...requestParams, page: effectivePage } : null),
-    [requestParams, effectivePage]
-  );
+  // The file holds every match, so turning a page changes nothing about it.
+  const exportRequestParams = useMemo(() => {
+    if (!requestParams) return null;
+    const { page: _page, page_size: _pageSize, ...rest } = requestParams;
+    return rest;
+  }, [requestParams]);
 
   const requestSignature = useMemo(
     () => (exportRequestParams ? JSON.stringify(exportRequestParams) : ''),
@@ -160,49 +176,68 @@ export const TradesView: React.FC<TradesViewProps> = ({
     !hasValidAccountData ||
     isExporting;
 
-  const handleFilterChange = (updates: Partial<TradeFilterState>) => {
+  const updateList = (updates: Partial<ListState>) => {
     if (!selectedAccountId) return;
     cancelPendingExport();
-    setFilters((prev) => {
-      const base =
-        prev.account_id === selectedAccountId
-          ? prev
-          : createDefaultFilters(selectedAccountId);
-      return {
-        ...base,
-        ...updates,
-        account_id: selectedAccountId,
-      };
-    });
+    setList((prev) => ({
+      ...(prev.account_id === selectedAccountId ? prev : createDefaultList(selectedAccountId)),
+      ...updates,
+      pageOf: shared,
+    }));
   };
 
-  const handleResetFilters = () => {
-    if (!selectedAccountId) return;
-    cancelPendingExport();
-    setFilters(createDefaultFilters(selectedAccountId));
+  // Step through the ledger from the open trade, turning the page at its ends.
+  const [stepOnto, setStepOnto] = useState<'first' | 'last' | null>(null);
+  useEffect(() => {
+    if (!stepOnto || isFetching || trades.length === 0) return;
+    onSelectTrade((stepOnto === 'first' ? trades[0] : trades[trades.length - 1]).id);
+    setStepOnto(null);
+  }, [stepOnto, isFetching, trades, onSelectTrade]);
+
+  const position = trades.findIndex((trade) => trade.id === selectedTradeId);
+  const stepTo = (by: 1 | -1) => {
+    if (position < 0 || isFetching) return undefined;
+    const neighbour = trades[position + by];
+    if (neighbour) return () => onSelectTrade(neighbour.id);
+    const page = effectivePage + by;
+    if (page < 1 || page > totalPages) return undefined;
+    return () => {
+      updateList({ page });
+      setStepOnto(by === 1 ? 'first' : 'last');
+    };
   };
+
+  // Up and down walk the list while a trade is open beside it.
+  const isWide = useIsWide();
+  const isSplit = isWide && !!selectedTradeId;
+  const isEditingRef = useRef(false);
+  const setIsEditing = useCallback((isEditing: boolean) => {
+    isEditingRef.current = isEditing;
+  }, []);
+  const stepRef = useRef(stepTo);
+  useEffect(() => {
+    stepRef.current = stepTo;
+  });
+  useEffect(() => {
+    if (!isSplit) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      const target = event.target as HTMLElement;
+      if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target.closest?.('input, textarea, select, form') || document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      stepRef.current(by)?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSplit]);
 
   const handleSortChange = (columnKey: string) => {
-    if (!selectedAccountId) return;
-    cancelPendingExport();
-    setFilters((prev) => {
-      const base =
-        prev.account_id === selectedAccountId
-          ? prev
-          : createDefaultFilters(selectedAccountId);
-      if (base.sort_by === columnKey) {
-        return {
-          ...base,
-          sort_order: base.sort_order === 'asc' ? 'desc' : 'asc',
-          page: 1,
-        };
-      }
-      return {
-        ...base,
-        sort_by: columnKey,
-        sort_order: 'desc',
-        page: 1,
-      };
+    const { sort_by, sort_order } = activeFilters;
+    updateList({
+      sort_by: columnKey,
+      sort_order: sort_by === columnKey && sort_order === 'desc' ? 'asc' : 'desc',
+      page: 1,
     });
   };
 
@@ -211,6 +246,7 @@ export const TradesView: React.FC<TradesViewProps> = ({
 
     const exportAccountId = selectedAccountId;
     const exportAccountLabel = activeAccount?.name || exportAccountId;
+    const exportCount = totalCount;
     const exportParams = { ...exportRequestParams };
     const exportSignature = requestSignature;
     const token = exportTokenRef.current + 1;
@@ -224,7 +260,7 @@ export const TradesView: React.FC<TradesViewProps> = ({
       setExportingSignature(exportSignature);
       const blob = await tradesApi.exportCsv(exportParams, controller.signal);
 
-      // Guard against account switch, filter/page/sort change, or unmount while in flight.
+      // Guard against account switch, filter/sort change, or unmount while in flight.
       if (
         controller.signal.aborted ||
         exportTokenRef.current !== token ||
@@ -236,14 +272,14 @@ export const TradesView: React.FC<TradesViewProps> = ({
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `trades_export_${sanitizeFilenameSegment(exportAccountLabel)}_page${exportParams.page}_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `trades_export_${sanitizeFilenameSegment(exportAccountLabel)}_${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
       addToast({
-        title: 'Export Complete',
-        description: 'CSV file downloaded for the current visible page.',
+        title: `${exportCount} ${exportCount === 1 ? 'trade' : 'trades'} exported`,
+        description: 'Every trade that matches your filters is in the file.',
         type: 'success',
       });
     } catch (err: unknown) {
@@ -256,7 +292,7 @@ export const TradesView: React.FC<TradesViewProps> = ({
         return;
       }
       addToast({
-        title: 'Export Failed',
+        title: 'Not exported',
         description: extractApiErrorMessage(err, 'Could not export trades.'),
         type: 'error',
       });
@@ -269,61 +305,29 @@ export const TradesView: React.FC<TradesViewProps> = ({
   };
 
   if (!selectedAccountId) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 space-y-4">
-        <div className="w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-          <AlertCircle className="w-6 h-6" />
-        </div>
-        <div className="space-y-1 max-w-sm">
-          <h2 className="text-lg font-bold text-slate-100">No Account Selected</h2>
-          <p className="text-xs text-slate-400">
-            Select or create a trading book to inspect the trade ledger.
-          </p>
-        </div>
-        <Button onClick={() => setCreateAccountModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          <span>Create Account</span>
-        </Button>
-      </div>
-    );
+    return <NoAccountState description="The ledger lists every closed trade in one book." />;
   }
 
   const currency = 'INR';
   const showExactCount = !isLoading && !isError && hasValidAccountData;
 
   return (
-    <div className="space-y-4">
-      {/* Heading (single action row lives in top navigation) */}
-      <div className="flex flex-col gap-1 pb-2 border-b border-[#1E2638]">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
-            {preset === 'recent' ? 'Recent Trades' : 'Trade Journal'}
-          </h1>
-          <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#161D2E] text-slate-400 border border-[#1E2638] tabular-nums">
-            {showExactCount ? `${totalCount} total records` : '— total records'}
-          </span>
-        </div>
-        <p className="text-xs text-slate-400">
-          {preset === 'recent'
-            ? 'Most recent closed executions ordered by close time'
-            : 'Detailed chronological log of execution records, annotations, and strategy tags'}
-        </p>
-      </div>
-
-      {/* Filter Bar */}
-      <TradeFilterBar
-        key={selectedAccountId}
+    <div className="page">
+      <SharedFilterBar
         accountId={selectedAccountId}
-        filters={activeFilters}
-        onFilterChange={handleFilterChange}
-        onResetFilters={handleResetFilters}
-        onExportCsv={handleExportCsv}
-        isExporting={isExporting}
-        exportDisabled={isExportBlocked}
+        title="Trades"
+        note={
+          <p className="num whitespace-nowrap text-sm text-muted lg:text-xs" aria-live="polite">
+            {showExactCount ? `${totalCount} total records` : '— total records'}
+          </p>
+        }
+        exportCsv={{ onClick: handleExportCsv, isExporting, disabled: isExportBlocked }}
       />
 
-      {/* Trade Table */}
+      <div className={isSplit ? 'flex min-w-0 gap-4 max-lg:contents fit:min-h-0 fit:flex-1' : 'contents'}>
       <TradeTable
+        compact={isSplit}
+        selectedId={selectedTradeId}
         trades={trades}
         totalCount={totalCount}
         currentPage={effectivePage}
@@ -337,21 +341,40 @@ export const TradesView: React.FC<TradesViewProps> = ({
         onRetry={() => {
           void refetch();
         }}
-        onPageChange={(p) => handleFilterChange({ page: p })}
-        onPageSizeChange={(s) => handleFilterChange({ page_size: s, page: 1 })}
+        onPageChange={(p) => updateList({ page: p })}
+        onPageSizeChange={(s) => updateList({ page_size: s, page: 1 })}
         onSortChange={handleSortChange}
-        onSelectTrade={(id) => onSelectTrade(id)}
+        onSelectTrade={(id) => {
+          if (id === selectedTradeId) return;
+          if (isEditingRef.current) {
+            addToast({
+              title: 'You are editing a trade',
+              description: 'Save or cancel your changes first.',
+              type: 'info',
+            });
+            return;
+          }
+          onSelectTrade(id);
+        }}
       />
 
-      {/* Slide-over Detail Drawer */}
       {selectedTradeId && (
         <TradeDetailDrawer
+          key={isSplit ? selectedTradeId : 'drawer'}
+          docked={isSplit}
+          onEditingChange={setIsEditing}
           tradeId={selectedTradeId}
           accountId={selectedAccountId}
           currency={currency}
-          onClose={() => onSelectTrade(null)}
+          onClose={() => {
+            setStepOnto(null);
+            onSelectTrade(null);
+          }}
+          onPrevious={stepTo(-1)}
+          onNext={stepTo(1)}
         />
       )}
+      </div>
     </div>
   );
 };

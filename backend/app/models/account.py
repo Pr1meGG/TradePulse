@@ -2,9 +2,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Numeric, String
+from sqlalchemy import Boolean, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.columns import UTCDateTime
 from app.core.database import Base
 
 if TYPE_CHECKING:
@@ -28,14 +29,15 @@ class Account(Base):
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="INR")
     source_timezone: Mapped[str] = mapped_column(String(50), nullable=False, default="UTC")
     initial_balance: Mapped[float | None] = mapped_column(Numeric(15, 2), nullable=True)
+    plan: Mapped[str | None] = mapped_column(Text, nullable=True)  # Rules he trades by.
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime,
         nullable=False,
         default=lambda: datetime.now(UTC),
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime,
         nullable=False,
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),

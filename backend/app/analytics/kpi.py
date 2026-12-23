@@ -103,6 +103,7 @@ class KPICalculator:
         cum_pnl = 0.0
         peak = 0.0
         max_dd = 0.0
+        max_dd_peak = 0.0  # The high it fell from, which later highs do not change.
 
         for p in pnl_series:
             cum_pnl += p
@@ -111,6 +112,7 @@ class KPICalculator:
             dd = cum_pnl - peak  # negative or 0
             if dd < max_dd:
                 max_dd = dd
+                max_dd_peak = peak
 
         max_drawdown = round(max_dd, 2)
 
@@ -166,10 +168,9 @@ class KPICalculator:
         if starting_balance is not None and starting_balance > 0:
             current_equity = round(starting_balance + total_capital_added + net_pnl, 2)
             total_return_percentage = round((net_pnl / starting_balance) * 100.0, 2)
-            if peak + starting_balance > 0:
-                max_drawdown_percentage = round(
-                    (abs(max_dd) / (peak + starting_balance)) * 100.0, 2
-                )
+            max_drawdown_percentage = round(
+                (abs(max_dd) / (max_dd_peak + starting_balance)) * 100.0, 2
+            )
         elif total_capital_added != 0.0:
             current_equity = round(total_capital_added + net_pnl, 2)
 

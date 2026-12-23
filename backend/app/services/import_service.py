@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 from datetime import UTC, datetime
 
@@ -5,10 +6,17 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import IngestionException, NotFoundException, ValidationException
+from app.core.exceptions import (
+    DuplicateException,
+    IngestionException,
+    NotFoundException,
+    ValidationException,
+)
 from app.core.trade_integrity import is_legacy_custom_journal_placeholder
 from app.ingestion.detector import ParserDetector
+from app.ingestion.workbook import FileTooBig
 from app.models.account import Account
+from app.models.annotation import TradeAnnotation
 from app.models.import_batch import ImportBatch
 from app.models.raw_record import RawImportRecord
 from app.models.trade import Trade
@@ -33,15 +41,20 @@ class ImportService:
         if not account:
             raise NotFoundException(f"Account with ID '{account_id}' was not found")
 
-        # Detect parser
-        parser = ParserDetector.detect_parser(file_content, filename)
-        if not parser:
+        # Reading a large sheet takes seconds, so do it beside the other requests.
+        def read_file():
+            parser = ParserDetector.detect_parser(file_content, filename)
+            return parser and parser.parse(file_content, filename, account.source_timezone)
+
+        try:
+            parse_result = await asyncio.to_thread(read_file)
+        except FileTooBig as error:
+            raise ValidationException(str(error)) from error
+        if not parse_result:
             raise ValidationException(
-                "Unsupported file format. Please upload a valid MetaTrader 4/5 (.xlsx, .xls, .csv) report or Trade Journal sheet."
+                "This file cannot be read. Upload a MetaTrader 4 or 5 report or a trade journal sheet, as .xlsx or .csv."
             )
 
-        # Parse candidates
-        parse_result = parser.parse(file_content, filename, account.source_timezone)
         if parse_result.errors and not parse_result.candidates:
             raise IngestionException(f"Ingestion parsing failed: {'; '.join(parse_result.errors)}")
 
@@ -170,6 +183,8 @@ class ImportService:
                         "gross_pnl": candidate.gross_pnl,
                         "net_pnl": candidate.net_pnl,
                         "notes": candidate.notes,
+                        "result": candidate.result,
+                        "strategy": candidate.strategy,
                     },
                 },
                 is_valid=candidate.is_valid,
@@ -316,7 +331,11 @@ class ImportService:
                 swap=raw_swap,
                 gross_pnl=raw_gross_pnl,
                 net_pnl=raw_net_pnl,
+                result=parsed.get("result"),
+                strategy=parsed.get("strategy"),
             )
+            if parsed.get("notes"):
+                trade.annotation = TradeAnnotation(notes=parsed["notes"])
             db.add(trade)
             imported_count += 1
 
@@ -369,6 +388,17 @@ class ImportService:
         batch = result.scalar_one_or_none()
         if not batch:
             raise NotFoundException(f"Import batch with ID '{batch_id}' was not found")
+
+        # Claim it first. A commit running at the same moment then fails, instead of leaving
+        # trades whose import is gone.
+        claim = await db.execute(
+            update(ImportBatch)
+            .where(ImportBatch.id == batch_id, ImportBatch.status == batch.status)
+            .values(status="UNDOING")
+        )
+        if claim.rowcount == 0:
+            await db.rollback()
+            raise DuplicateException("This import was changed just now. Reload and try again.")
 
         # Find and delete all trades created by this batch
         trades_query = select(Trade).where(Trade.import_batch_id == batch_id)

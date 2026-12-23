@@ -2,34 +2,64 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
 import { accountsApi } from '../api/accountsApi';
-import { tagsApi } from '../api/tagsApi';
 import { PlatformImportGuide } from '../components/imports/PlatformImportGuide';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { NoAccountState } from '../components/ui/EmptyState';
+import { Field } from '../components/ui/Field';
 import { Modal } from '../components/ui/Modal';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Tabs } from '../components/ui/Tabs';
 import { useToastStore } from '../stores/useToastStore';
-import {
-  Settings,
-  ShieldAlert,
-  Save,
-  Trash2,
-  AlertCircle,
-  Plus,
-  Tags,
-  ChevronRight,
-} from 'lucide-react';
+import { BookOpen, FileSpreadsheet, KeyRound, SlidersHorizontal, Tags, Trash2 } from 'lucide-react';
+import { START_PANELS, usePreferencesStore } from '../stores/usePreferencesStore';
+import { LoginSection } from '../components/session/LoginSection';
+import { useSession } from '../components/session/useSession';
+import { TagsView } from './TagsView';
+
+const TIMEZONES = [
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST)' },
+  { value: 'UTC', label: 'UTC' },
+  { value: 'EET', label: 'EET (usual for MT4 and MT5)' },
+  { value: 'America/New_York', label: 'America/New York (EST/EDT)' },
+  { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (JST)' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT)' },
+];
+
+const SECTIONS = [
+  { id: 'book', label: 'This book', hint: 'Name, timezone and plan', icon: BookOpen },
+  { id: 'display', label: 'Display', hint: 'Start panel and amounts', icon: SlidersHorizontal },
+  { id: 'tags', label: 'Tags', hint: 'Add, rename or remove', icon: Tags },
+  { id: 'import', label: 'Import guide', hint: 'Files that can be read', icon: FileSpreadsheet },
+  { id: 'delete', label: 'Delete book', hint: 'Remove it for good', icon: Trash2 },
+] as const;
+
+const LOGIN_SECTION = { id: 'login', label: 'Login', hint: 'Password and sign out', icon: KeyRound } as const;
+
+const AMOUNT_OPTIONS = [
+  { id: 'show', label: 'Show' },
+  { id: 'hide', label: 'Hide' },
+] as const;
+
+export type SettingsSection = (typeof SECTIONS)[number]['id'] | 'login';
 
 interface SettingsViewProps {
-  onNavigate?: (destination: string) => void;
+  initialSection?: SettingsSection;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
-  const { selectedAccountId, setSelectedAccountId, setCreateAccountModalOpen } = useAccountStore();
+export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'book' }) => {
+  const [section, setSection] = useState<SettingsSection>(initialSection);
+  const { startPanel, setStartPanel, hideAmounts, setHideAmounts } = usePreferencesStore();
+  const { selectedAccountId, setSelectedAccountId } = useAccountStore();
   const { addToast } = useToastStore();
   const queryClient = useQueryClient();
+  const isPrivate = useSession()?.mode === 'private';
+  const sections = isPrivate ? [...SECTIONS.slice(0, -1), LOGIN_SECTION, ...SECTIONS.slice(-1)] : SECTIONS;
 
   const [name, setName] = useState('');
   const [broker, setBroker] = useState('');
+  const [plan, setPlan] = useState('');
   const [sourceTimezone, setSourceTimezone] = useState('Asia/Kolkata');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
@@ -39,16 +69,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
     enabled: !!selectedAccountId,
   });
 
-  const { data: tags = [] } = useQuery({
-    queryKey: ['tags', selectedAccountId],
-    queryFn: () => (selectedAccountId ? tagsApi.getTags(selectedAccountId) : []),
-    enabled: !!selectedAccountId,
-  });
-
   useEffect(() => {
     if (account) {
       setName(account.name);
       setBroker(account.broker || '');
+      setPlan(account.plan || '');
       setSourceTimezone(account.source_timezone);
     }
   }, [account]);
@@ -58,6 +83,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
       name?: string;
       broker?: string | null;
       source_timezone?: string;
+      plan?: string | null;
     }) => {
       if (!selectedAccountId) throw new Error('No account selected');
       return accountsApi.updateAccount(selectedAccountId, data);
@@ -67,14 +93,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
       addToast({
-        title: 'Settings Saved',
-        description: 'Account configuration successfully updated.',
+        title: 'Settings saved',
+        description: 'Your changes to this book are saved.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Update Failed',
+        title: 'Not saved',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -91,14 +117,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
       setIsDeleteModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       addToast({
-        title: 'Account Deleted',
-        description: 'Trading book and associated trade records deleted.',
+        title: 'Book deleted',
+        description: 'The book and its trades are gone.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Deletion Failed',
+        title: 'Not deleted',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -107,20 +133,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
 
   if (!selectedAccountId) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 space-y-4">
-        <div className="w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-          <AlertCircle className="w-6 h-6" />
-        </div>
-        <div className="space-y-1 max-w-sm">
-          <h2 className="text-lg font-bold text-slate-100">No Account Selected</h2>
-          <p className="text-xs text-slate-400">
-            Select or create a trading book before modifying settings.
-          </p>
-        </div>
-        <Button onClick={() => setCreateAccountModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          <span>Create Account</span>
-        </Button>
+      <div className="page">
+        <NoAccountState description="Settings belong to a book. Create one to set its name, broker and timezone." />
+        {isPrivate && <LoginSection />}
       </div>
     );
   }
@@ -131,179 +146,159 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
       name: name.trim(),
       broker: broker.trim() || null,
       source_timezone: sourceTimezone,
+      plan: plan.trim() || null,
     });
   };
 
-  const timezones = [
-    { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST)' },
-    { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
-    { value: 'EET', label: 'EET (Eastern European Time - Standard MT4/MT5)' },
-    { value: 'America/New_York', label: 'America/New York (EST/EDT)' },
-    { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
-    { value: 'Asia/Tokyo', label: 'Asia/Tokyo (JST)' },
-    { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT)' },
-  ];
-
   return (
-    <div className="min-w-0 space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="pb-2 border-b border-[#1E2638]">
-        <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
-          Account Settings
-        </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Manage book metadata, source timezone, strategy tags, and manual-first import guidance
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader title="Settings" />
 
-      {/* Account Configuration Form (no balance/initial capital UI) */}
-      <Card className="p-4 sm:p-5">
-        <CardHeader
-          title="Book Parameters"
-          subtitle="Trading account identity, display currency, and timezone"
-          icon={<Settings className="w-4 h-4 text-blue-400" />}
-        />
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 md:grid md:grid-cols-[15rem_minmax(0,1fr)] fit:flex-1 fit:grid-rows-[minmax(0,1fr)]">
+        <nav
+          aria-label="Settings sections"
+          className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col md:overflow-visible"
+        >
+          {sections.map(({ id, label, hint, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={section === id ? 'true' : undefined}
+              onClick={() => setSection(id)}
+              className={`flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left outline-offset-[-2px] transition-colors duration-150 ${
+                section === id ? 'bg-accent-soft text-link' : 'text-muted hover:bg-hover hover:text-ink'
+              }`}
+            >
+              <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" />
+              <span>
+                <span className="block whitespace-nowrap text-sm font-semibold text-ink">{label}</span>
+                <span className="hidden text-xs text-muted md:block" aria-hidden="true">
+                  {hint}
+                </span>
+              </span>
+            </button>
+          ))}
+        </nav>
 
-        <form onSubmit={handleSave} className="space-y-4 p-1 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Account Name</label>
+        <div key={section} className="panel enter-rise fit:h-full">
+          {section === 'book' && (
+            <Card className="panel panel-hug">
+              <CardHeader title="This book" />
+              <div className="panel-body max-w-3xl p-1">
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+            <Field label="Book name">
+              <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field" />
+            </Field>
+            <Field label="Broker / Platform">
               <input
                 type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full bg-[#080B11] border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-sans"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Broker / Platform</label>
-              <input
-                type="text"
-                placeholder="e.g., Manual Book, MT5, Zerodha"
+                placeholder="e.g. Manual Book, MT5, Zerodha"
                 value={broker}
                 onChange={(e) => setBroker(e.target.value)}
-                className="w-full bg-[#080B11] border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-sans"
+                className="field"
               />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Display Currency</label>
-              <input
-                type="text"
-                readOnly
-                value="INR (₹)"
-                className="w-full bg-[#080B11]/50 border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-300 font-mono cursor-default"
-              />
-              <span className="text-[10px] text-slate-500 block">
-                New accounts default to INR (₹). Legacy records are preserved without conversion or mutation.
-              </span>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-slate-400 block font-medium">Source Broker Timezone</label>
-              <select
-                value={sourceTimezone}
-                onChange={(e) => setSourceTimezone(e.target.value)}
-                className="w-full bg-[#080B11] border border-[#1E2638] rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-sans"
-              >
-                {timezones.map((tz) => (
+            </Field>
+            <Field label="Display Currency" hint="Amounts are shown in rupees and never converted.">
+              <input type="text" readOnly value="INR (₹)" className="field" />
+            </Field>
+            <Field label="Broker timezone" hint="Decides which day a trade falls on in the calendar.">
+              <select value={sourceTimezone} onChange={(e) => setSourceTimezone(e.target.value)} className="field">
+                {/* A book made elsewhere can have another one. Keep it on the list. */}
+                {!TIMEZONES.some((tz) => tz.value === sourceTimezone) && (
+                  <option value={sourceTimezone}>{sourceTimezone}</option>
+                )}
+                {TIMEZONES.map((tz) => (
                   <option key={tz.value} value={tz.value}>
                     {tz.label}
                   </option>
                 ))}
               </select>
-            </div>
+            </Field>
           </div>
-
-          <div className="flex justify-end pt-3 border-t border-[#1E2638]">
-            <Button type="submit" size="sm" disabled={updateMutation.isPending || isLoading}>
-              <Save className="w-3.5 h-3.5 mr-1.5" />
-              <span>{updateMutation.isPending ? 'Saving...' : 'Save Changes'}</span>
+          <Field label="Trading plan" hint="Your rules. They show beside each trade when you rate it.">
+            <textarea
+              rows={4}
+              maxLength={2000}
+              placeholder="e.g. Two trades a day. Stop after two losses."
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+              className="field py-2"
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary" isLoading={updateMutation.isPending} disabled={isLoading}>
+              {updateMutation.isPending ? 'Saving...' : 'Save changes'}
             </Button>
           </div>
         </form>
-      </Card>
+              </div>
+            </Card>
+          )}
 
-      {/* Strategy & Playbook Tags Access */}
-      <Card className="p-4 sm:p-5">
-        <CardHeader
-          title="Strategy & Playbook Tags"
-          subtitle={`${tags.length} active ${tags.length === 1 ? 'tag' : 'tags'} configured for this account`}
-          icon={<Tags className="w-4 h-4 text-blue-400" />}
-          className="flex-wrap mb-3"
-          action={
-            onNavigate ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onNavigate('tags')}
-                rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
-              >
-                Manage Tags
+          {section === 'login' && <LoginSection />}
+
+          {section === 'display' && (
+            <Card className="panel panel-hug">
+              <CardHeader title="Display" subtitle="Saved in this browser" />
+              <div className="panel-body max-w-3xl space-y-7 p-1">
+                <div>
+                  <h3 className="mb-2 text-sm font-medium text-ink">Dashboard opens with</h3>
+                  <Tabs
+                    label="Dashboard opens with"
+                    options={START_PANELS}
+                    value={startPanel}
+                    onChange={setStartPanel}
+                  />
+                </div>
+                <div>
+                  <h3 className="mb-2 text-sm font-medium text-ink">Rupee amounts</h3>
+                  <Tabs
+                    label="Rupee amounts"
+                    options={AMOUNT_OPTIONS}
+                    value={hideAmounts ? 'hide' : 'show'}
+                    onChange={(id) => setHideAmounts(id === 'hide')}
+                  />
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {section === 'tags' && <TagsView />}
+          {section === 'import' && <PlatformImportGuide />}
+
+          {section === 'delete' && (
+            <Card>
+              <CardHeader
+                title="Delete this book"
+                subtitle={`Removes ${account?.name ?? 'the book'} with its trades, imports, tags and notes. This cannot be undone.`}
+              />
+              <Button variant="danger" onClick={() => setIsDeleteModalOpen(true)}>
+                Delete this book
               </Button>
-            ) : undefined
-          }
-        />
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Create, rename, recolor, or remove playbook tags used across the trade journal and strategy filters. Strategy performance analytics live under <strong className="text-slate-200">Strategies</strong> in the menu.
-        </p>
-      </Card>
-
-      {/* Manual-first + Honest Platform Import Guide */}
-      <PlatformImportGuide />
-
-      {/* Danger Zone */}
-      <Card className="p-4 sm:p-5">
-        <CardHeader
-          title="Danger Zone"
-          subtitle="Irreversible account deletion"
-          icon={<ShieldAlert className="w-4 h-4 text-rose-400" />}
-        />
-        <div className="p-1 space-y-3">
-          <p className="text-xs text-slate-400">
-            Deleting this trading account will permanently remove all associated trade logs, import batches, tags, and annotations. This action cannot be undone.
-          </p>
-          <Button variant="danger" size="sm" onClick={() => setIsDeleteModalOpen(true)}>
-            <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-            <span>Delete This Account</span>
-          </Button>
+            </Card>
+          )}
         </div>
-      </Card>
+      </div>
 
-      {/* Delete Confirmation Modal */}
       <Modal
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
-        title="Confirm Account Deletion"
-        size="sm"
+        dismissDisabled={deleteMutation.isPending}
+        title="Delete this book?"
+        size="md"
       >
-        <div className="space-y-4 text-xs">
-          <p className="text-slate-300">
-            Are you sure you want to delete <strong className="text-slate-100">{account?.name}</strong>? All trades and analytics history will be permanently deleted.
-          </p>
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#1E2638]">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsDeleteModalOpen(false)}
-              disabled={deleteMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? 'Deleting...' : 'Permanently Delete'}
-            </Button>
-          </div>
+        <p className="text-ink-2">
+          Delete <strong className="text-ink">{account?.name}</strong> and every trade, import, tag and note in it? You
+          cannot undo this.
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setIsDeleteModalOpen(false)} disabled={deleteMutation.isPending}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={() => deleteMutation.mutate()} isLoading={deleteMutation.isPending}>
+            {deleteMutation.isPending ? 'Deleting...' : 'Delete book'}
+          </Button>
         </div>
       </Modal>
     </div>

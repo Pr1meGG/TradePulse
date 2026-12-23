@@ -32,6 +32,12 @@ class Tag(Base):
     )
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     color: Mapped[str] = mapped_column(String(20), nullable=False, default="#3B82F6")
+    # LABEL describes a trade. HABIT is a behaviour whose cost is worth knowing.
+    kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="LABEL", server_default="LABEL"
+    )
+    # Comma-separated words that mention the habit in a note.
+    words: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     # Unique tag name per account
     __table_args__ = (UniqueConstraint("account_id", "name", name="uq_account_tag_name"),)

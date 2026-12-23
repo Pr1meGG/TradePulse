@@ -1,30 +1,46 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.analytics.engine import AnalyticsEngine
+from app.analytics.habits import build_habit_report
 from app.core.exceptions import NotFoundException
-from app.core.trade_integrity import dedupe_strategies, not_legacy_placeholder_filter
+from app.core.trade_integrity import dedupe_strategies
 from app.models.account import Account
 from app.models.capital_event import CapitalEvent
+from app.models.tag import Tag
 from app.models.trade import Trade
 from app.schemas.analytics import (
     BreakdownItem,
     CalendarDayStats,
     DistributionBin,
     EquityPoint,
+    HabitReport,
     KPIHUDResponse,
 )
 from app.schemas.trade import TradeFilterParams
+from app.services.trade_service import TradeService
+
+
+async def _book_trades(
+    db: AsyncSession, params: TradeFilterParams, *options
+) -> tuple[Account, list[Trade]]:
+    """The book and its matching trades in closing order. The ledger's own filter picks them."""
+    account = await db.get(Account, params.account_id)
+    if not account:
+        raise NotFoundException(f"Account with ID '{params.account_id}' was not found")
+    trades = await db.execute(
+        TradeService.build_filtered_query(params)
+        .options(*options)
+        .order_by(Trade.close_time.asc(), Trade.id.asc())
+    )
+    return account, list(trades.scalars())
 
 
 class AnalyticsService:
     @staticmethod
     async def get_kpis(db: AsyncSession, params: TradeFilterParams) -> KPIHUDResponse:
-        # Load account for starting balance
-        acc_res = await db.execute(select(Account).where(Account.id == params.account_id))
-        account = acc_res.scalar_one_or_none()
-        if not account:
-            raise NotFoundException(f"Account with ID '{params.account_id}' was not found")
+        account, trades = await _book_trades(db, params)
 
         # Load capital events for account
         cap_res = await db.execute(
@@ -38,29 +54,6 @@ class AnalyticsService:
             float(e.amount) for e in capital_events if e.event_type == "WITHDRAWAL"
         )
         total_capital_added = round(total_deposits - total_withdrawals, 2)
-
-        # Query matching trades
-        query = select(Trade).where(Trade.account_id == params.account_id)
-        if params.exclude_demo:
-            query = query.where(Trade.is_demo.is_(False))
-        if params.start_date:
-            query = query.where(Trade.close_time >= params.start_date)
-        if params.end_date:
-            query = query.where(Trade.close_time <= params.end_date)
-        if params.symbol:
-            query = query.where(
-                Trade.symbol == params.symbol.upper(),
-                not_legacy_placeholder_filter(Trade),
-            )
-        if params.trade_type:
-            query = query.where(
-                Trade.trade_type == params.trade_type.upper(),
-                not_legacy_placeholder_filter(Trade),
-            )
-
-        query = query.order_by(Trade.close_time.asc())
-        trades_res = await db.execute(query)
-        trades = list(trades_res.scalars().all())
 
         # Account-scoped progress count & distinct saved strategies (demo excluded)
         manual_count_res = await db.execute(
@@ -96,33 +89,7 @@ class AnalyticsService:
 
     @staticmethod
     async def get_equity_curve(db: AsyncSession, params: TradeFilterParams) -> list[EquityPoint]:
-        acc_res = await db.execute(select(Account).where(Account.id == params.account_id))
-        account = acc_res.scalar_one_or_none()
-        if not account:
-            raise NotFoundException(f"Account with ID '{params.account_id}' was not found")
-
-        query = select(Trade).where(Trade.account_id == params.account_id)
-        if params.exclude_demo:
-            query = query.where(Trade.is_demo.is_(False))
-        if params.start_date:
-            query = query.where(Trade.close_time >= params.start_date)
-        if params.end_date:
-            query = query.where(Trade.close_time <= params.end_date)
-        if params.symbol:
-            query = query.where(
-                Trade.symbol == params.symbol.upper(),
-                not_legacy_placeholder_filter(Trade),
-            )
-        if params.trade_type:
-            query = query.where(
-                Trade.trade_type == params.trade_type.upper(),
-                not_legacy_placeholder_filter(Trade),
-            )
-
-        query = query.order_by(Trade.close_time.asc())
-        trades_res = await db.execute(query)
-        trades = list(trades_res.scalars().all())
-
+        account, trades = await _book_trades(db, params)
         return AnalyticsEngine.compute_equity_curve(
             trades=trades,
             starting_balance=float(account.initial_balance)
@@ -133,22 +100,11 @@ class AnalyticsService:
     @staticmethod
     async def get_calendar(
         db: AsyncSession,
-        account_id: str,
+        params: TradeFilterParams,
         year: int | None = None,
         month: int | None = None,
-        exclude_demo: bool = False,
     ) -> list[CalendarDayStats]:
-        acc_res = await db.execute(select(Account).where(Account.id == account_id))
-        account = acc_res.scalar_one_or_none()
-        if not account:
-            raise NotFoundException(f"Account with ID '{account_id}' was not found")
-
-        query = select(Trade).where(Trade.account_id == account_id)
-        if exclude_demo:
-            query = query.where(Trade.is_demo.is_(False))
-        trades_res = await db.execute(query.order_by(Trade.close_time.asc()))
-        trades = list(trades_res.scalars().all())
-
+        account, trades = await _book_trades(db, params)
         return AnalyticsEngine.compute_calendar(
             trades=trades,
             year=year,
@@ -162,22 +118,7 @@ class AnalyticsService:
         params: TradeFilterParams,
         dimension: str = "symbol",
     ) -> list[BreakdownItem]:
-        acc_res = await db.execute(select(Account).where(Account.id == params.account_id))
-        account = acc_res.scalar_one_or_none()
-        if not account:
-            raise NotFoundException(f"Account with ID '{params.account_id}' was not found")
-
-        query = select(Trade).where(Trade.account_id == params.account_id)
-        if params.exclude_demo:
-            query = query.where(Trade.is_demo.is_(False))
-        if params.start_date:
-            query = query.where(Trade.close_time >= params.start_date)
-        if params.end_date:
-            query = query.where(Trade.close_time <= params.end_date)
-
-        trades_res = await db.execute(query)
-        trades = list(trades_res.scalars().all())
-
+        account, trades = await _book_trades(db, params)
         return AnalyticsEngine.compute_breakdowns(
             trades=trades,
             dimension=dimension,
@@ -185,22 +126,18 @@ class AnalyticsService:
         )
 
     @staticmethod
-    async def get_distribution(
-        db: AsyncSession,
-        account_id: str,
-        num_bins: int = 20,
-        exclude_demo: bool = False,
-    ) -> list[DistributionBin]:
-        # Unknown accounts 404 like every other analytics endpoint, instead of
-        # silently returning an empty distribution.
-        acc_res = await db.execute(select(Account).where(Account.id == account_id))
-        account = acc_res.scalar_one_or_none()
-        if not account:
-            raise NotFoundException(f"Account with ID '{account_id}' was not found")
+    async def get_habits(db: AsyncSession, params: TradeFilterParams) -> HabitReport:
+        _, trades = await _book_trades(
+            db, params, selectinload(Trade.tags), selectinload(Trade.annotation)
+        )
+        habits = await db.execute(
+            select(Tag).where(Tag.account_id == params.account_id, Tag.kind == "HABIT")
+        )
+        return build_habit_report(trades, list(habits.scalars()))
 
-        query = select(Trade).where(Trade.account_id == account_id)
-        if exclude_demo:
-            query = query.where(Trade.is_demo.is_(False))
-        trades_res = await db.execute(query)
-        trades = list(trades_res.scalars().all())
+    @staticmethod
+    async def get_distribution(
+        db: AsyncSession, params: TradeFilterParams, num_bins: int = 20
+    ) -> list[DistributionBin]:
+        _, trades = await _book_trades(db, params)
         return AnalyticsEngine.compute_distribution(trades, num_bins)

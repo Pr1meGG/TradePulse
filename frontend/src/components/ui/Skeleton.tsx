@@ -1,18 +1,17 @@
 import React from 'react';
 
-export const Skeleton: React.FC<{
+interface SkeletonProps {
   className?: string;
-}> = ({ className = 'h-4 w-full' }) => (
-  <div className={`animate-pulse rounded bg-[#1A2234] ${className}`} />
-);
+  /** Says what is on its way. For a block with no heading of its own. */
+  label?: string;
+}
 
-export const CardSkeleton: React.FC<{ className?: string }> = ({ className = 'h-32' }) => (
-  <div className={`rounded-xl border border-[#1E2638] bg-[#0F1420]/80 p-5 ${className}`}>
-    <div className="flex justify-between items-center mb-4">
-      <Skeleton className="h-4 w-28" />
-      <Skeleton className="h-5 w-12" />
+export const Skeleton: React.FC<SkeletonProps> = ({ className = 'h-4 w-full', label }) =>
+  label ? (
+    <div role="status" className={`relative flex items-center justify-center ${className}`}>
+      <span className="absolute inset-0 animate-pulse rounded-[inherit] bg-rule" aria-hidden="true" />
+      <span className="relative text-sm text-ink-2">{label}</span>
     </div>
-    <Skeleton className="h-8 w-36 mb-2" />
-    <Skeleton className="h-3 w-20" />
-  </div>
-);
+  ) : (
+    <div className={`animate-pulse rounded-md bg-rule ${className}`} />
+  );

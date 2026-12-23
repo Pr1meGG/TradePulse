@@ -1,132 +1,83 @@
 import React from 'react';
-import { AlertTriangle, BookOpenCheck, Clock, FileSpreadsheet } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
-import { Badge } from '../ui/Badge';
 
-const COMING_LATER_PLATFORMS = [
-  'Zerodha',
-  'Groww',
-  'Upstox',
-  'Dhan',
-  'Binance',
-  'Bybit',
-  'TradingView HTML',
+const NOT_YET_SUPPORTED = ['Zerodha', 'Groww', 'Upstox', 'Dhan', 'Binance', 'Bybit', 'TradingView HTML'];
+
+const JOURNAL_COLUMNS: Array<[string, string, string]> = [
+  ['A', 'DATE', 'Date, or just the day number. Blank means the row above, or the next weekday named'],
+  ['B', 'DAY', 'Weekday, optional'],
+  ['C', 'Direction', 'buy, long, sell or short, optional. A note that starts with one also works'],
+  ['D', 'RESULT', 'target or TP, SL, trailing SL. Other words are kept in the note'],
+  ['E', 'P/L', 'Net P&L in rupees, with a minus sign for a loss'],
+  ['F to I', 'Notes', 'Anything, optional, Excel only'],
 ];
 
-export const PlatformImportGuide: React.FC = () => {
-  return (
-    <Card className="p-4 sm:p-5 space-y-4">
-      <CardHeader
-        title="Manual-First & Platform Import Guide"
-        subtitle="Honest guide to what works today versus broker connectors planned for a later phase"
-        icon={<BookOpenCheck className="w-4 h-4 text-blue-400" />}
-        className="mb-1"
-      />
+export const PlatformImportGuide: React.FC = () => (
+  <Card className="panel panel-hug">
+    <CardHeader
+      title="Manual-First & Platform Import Guide"
+      subtitle="Logging trades with + Trade is the main way in. These files work too."
+    />
 
-      <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-100 leading-relaxed">
-        <strong className="text-white">Manual-first workflow:</strong> Logging trades with{' '}
-        <span className="font-semibold">+ Trade</span> is the primary workflow today. Automated
-        broker sync and additional statement parsers are planned for a later phase. All monetary
-        values are displayed in <strong className="text-white">INR (₹)</strong> with Indian number
-        grouping without mutating or converting historical figures.
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {/* MT4 / MT5 */}
-        <div className="min-w-0 rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3.5 space-y-2 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-100 flex items-center gap-1.5">
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              MetaTrader 4 / MetaTrader 5
-            </span>
-            <Badge variant="emerald" size="sm">.xlsx / .csv</Badge>
+    <div className="panel-body">
+    <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
+      <section className="min-w-0 text-sm text-ink-2">
+        <h3 className="font-semibold text-ink">MetaTrader 4 and 5</h3>
+        <dl className="mt-2 space-y-3">
+          <div>
+            <dt className="font-medium text-ink">MT5</dt>
+            <dd>
+              Open Toolbox, then History. Right-click, choose Report, then Open XML (Excel). Save as .xlsx or .csv.
+            </dd>
           </div>
-          <ul className="list-disc pl-4 space-y-1 text-slate-300 leading-relaxed">
-            <li>
-              <strong>MT5:</strong> Open <em>Toolbox → History</em>, right-click →{' '}
-              <em>Report → Open XML (Excel)</em> to export <code>.xlsx</code> (or save as{' '}
-              <code>.csv</code>).
-            </li>
-            <li>
-              <strong>MT4:</strong> Open <em>Terminal → Account History</em>, right-click →{' '}
-              <em>Save as Report</em>. MT4 writes HTML by default, so open it in Excel / Sheets and
-              re-save as <code>.xlsx</code> or <code>.csv</code>.
-            </li>
-            <li className="text-slate-400">
-              Expected headers: Ticket/Order/Position/Deal, Open Time, Type, Volume/Lots, Symbol/Item,
-              Open/Close Price, S/L, T/P, Close Time, Commission, Taxes, Swap, Profit/P/L, Comment.
-            </li>
-          </ul>
-        </div>
-
-        {/* Custom Journal */}
-        <div className="min-w-0 rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3.5 space-y-2 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-100 flex items-center gap-1.5">
-              <FileSpreadsheet className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              Custom Journal Spreadsheet
-            </span>
-            <Badge variant="blue" size="sm">.xlsx / .csv</Badge>
+          <div>
+            <dt className="font-medium text-ink">MT4</dt>
+            <dd>
+              Open Terminal, then Account History. Right-click and choose Save as Report. MT4 saves HTML, so open it in
+              Excel or Sheets and save it again as .xlsx or .csv.
+            </dd>
           </div>
-          <p className="text-slate-300 leading-relaxed">
-            Sheet header row must include both <code>DATE</code> and <code>P/L</code> columns
-            (expense sheets with <code>DAILY EXPENSES</code> or <code>PARTICULARS</code> are
-            skipped):
-          </p>
-          <ol className="list-decimal pl-4 space-y-0.5 text-slate-300 leading-relaxed">
-            <li>
-              <code>Col A (DATE)</code>: trade date (or day number under a month heading row).
-            </li>
-            <li>
-              <code>Col B (DAY)</code>: optional weekday label.
-            </li>
-            <li>
-              <code>Col C</code>: optional direction (<code>buy</code>/<code>long</code> or{' '}
-              <code>sell</code>/<code>short</code>).
-            </li>
-            <li>
-              <code>Col D (RESULT)</code>: result note (or notes in CSV).
-            </li>
-            <li>
-              <code>Col E (P/L)</code>: signed numeric Net P&amp;L (₹).
-            </li>
-            <li>
-              <code>Col F</code>: optional notes / <code>P/L IN ₹</code> column (Excel).
-            </li>
-          </ol>
-        </div>
-      </div>
+          <div>
+            <dt className="font-medium text-ink">Columns it reads</dt>
+            <dd className="text-muted">
+              Ticket, order, position or deal; open and close time; type; volume or lots; symbol or item; open and close
+              price; S/L; T/P; commission; taxes; swap; profit or P/L; comment.
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-      {/* Binary .xls warning */}
-      <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed">
-        <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" aria-hidden="true" />
-        <span>
-          <strong>Binary <code>.xls</code> is not supported:</strong> The Excel reader (
-          <code>openpyxl</code>) only supports modern OOXML <code>.xlsx</code> workbooks and{' '}
-          <code>.csv</code> files. Please re-save legacy <code>.xls</code> statements as{' '}
-          <code>.xlsx</code> or <code>.csv</code> before uploading.
-        </span>
-      </div>
-
-      {/* Coming Later */}
-      <div className="rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3.5 space-y-2 text-xs">
-        <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-          <span>Coming Later (not yet supported)</span>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {COMING_LATER_PLATFORMS.map((platform) => (
-            <Badge key={platform} variant="neutral" size="sm">
-              {platform}
-            </Badge>
-          ))}
-        </div>
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          Direct connectors and HTML statement parsers for these platforms are planned for a later
-          phase. Until then, record those executions manually with <strong>+ Trade</strong> or
-          format them into the custom journal <code>.xlsx</code> / <code>.csv</code> columns above.
+      <section className="min-w-0 text-sm text-ink-2">
+        <h3 className="font-semibold text-ink">Your own journal sheet</h3>
+        <p className="mt-2">
+          The header row needs both DATE and P/L. Sheets headed DAILY EXPENSES or PARTICULARS are skipped.
         </p>
-      </div>
-    </Card>
-  );
-};
+        <table className="mt-3 w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-rule-strong text-xs text-muted">
+              <th scope="col" className="py-1.5 pr-3 font-medium">Col</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">Header</th>
+              <th scope="col" className="py-1.5 font-medium">What goes in it</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-rule">
+            {JOURNAL_COLUMNS.map(([column, header, content]) => (
+              <tr key={column} className="align-top">
+                <td className="py-1.5 pr-3 text-muted">{column}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3 font-medium text-ink">{header}</td>
+                <td className="py-1.5">{content}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <p className="mt-6 border-t border-rule pt-4 text-sm text-muted">
+      Old binary .xls files cannot be read, so save them as .xlsx or .csv first. There is no direct import yet for{' '}
+      {NOT_YET_SUPPORTED.slice(0, -1).join(', ')} or {NOT_YET_SUPPORTED.at(-1)}. Log those trades by hand, or copy them
+      into a journal sheet. Amounts are always shown in INR (₹) and never converted.
+    </p>
+    </div>
+  </Card>
+);

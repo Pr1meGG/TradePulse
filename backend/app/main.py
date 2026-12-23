@@ -1,26 +1,46 @@
+import asyncio
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.router import api_v1_router
+from app.core.backup import keep_backed_up, sqlite_file
 from app.core.config import get_settings
-from app.core.exceptions import DomainException, domain_exception_handler
+from app.core.database import DEMO_FILE, engine
+from app.core.exceptions import DomainException, domain_exception_handler, error_body
+from app.core.guard import guard
 from app.core.logging import get_logger, setup_logging
 
 setup_logging()
 logger = get_logger("app.main")
 settings = get_settings()
+is_local = settings.APP_MODE == "local"
+
+if DEMO_FILE:
+    from app.demo import build_demo
+
+    build_demo(DEMO_FILE)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info(f"Starting {settings.PROJECT_NAME} in [{settings.ENVIRONMENT}] mode")
+    logger.info(f"Starting {settings.PROJECT_NAME} in [{settings.APP_MODE}] mode")
+    database = None if DEMO_FILE else sqlite_file(settings.DATABASE_URL)
+    backups = (
+        asyncio.create_task(keep_backed_up(database, settings.BACKUP_KEEP)) if database else None
+    )
     yield
+    if backups:
+        backups.cancel()
+        with suppress(asyncio.CancelledError):
+            await backups
+    await engine.dispose()
     logger.info(f"Shutting down {settings.PROJECT_NAME}")
 
 
@@ -29,19 +49,23 @@ app = FastAPI(
     version="0.1.0",
     description="Production-grade Trading Analytics and Journal API",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    # The API's own documentation is for the developer's computer.
+    docs_url="/docs" if is_local else None,
+    redoc_url="/redoc" if is_local else None,
+    openapi_url=f"{settings.API_V1_STR}/openapi.json" if is_local else None,
 )
 
-# CORS Configuration
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Online, the page and the API share one address, so no other site needs access.
+if is_local:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+app.middleware("http")(guard)
 
 
 # Request ID & Timing Middleware
@@ -60,9 +84,10 @@ async def request_middleware(request: Request, call_next):
     # Add security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cache-Control"] = "private, no-store"
 
     logger.info(
-        f"{request.method} {request.url.path} - status={response.status_code} duration={duration_ms}ms req_id={request_id}"
+        f"{request.method} {request.scope['path']} - status={response.status_code} duration={duration_ms}ms req_id={request_id}"
     )
     return response
 
@@ -89,17 +114,30 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
                 "details": errors,
             },
             "meta": {
-                "path": request.url.path,
+                "path": request.scope["path"],
                 "method": request.method,
             },
         },
     )
 
 
+@app.exception_handler(IntegrityError)
+async def conflict_handler(request: Request, exc: IntegrityError):
+    """Two requests saved the same thing at once. The first one won."""
+    logger.warning(f"Conflict on {request.method} {request.scope['path']}: {type(exc.orig).__name__}")
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content=error_body(
+            request, "CONFLICT", "This was changed just now by another request. Try again."
+        ),
+    )
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    logger.exception(f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}")
+    logger.exception(f"Unhandled exception on {request.method} {request.scope['path']}: {str(exc)}")
     return JSONResponse(
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "success": False,
@@ -110,7 +148,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
                 "details": [{"issue": str(exc)}] if settings.DEBUG else [],
             },
             "meta": {
-                "path": request.url.path,
+                "path": request.scope["path"],
                 "method": request.method,
             },
         },
@@ -126,6 +164,6 @@ async def root():
     return {
         "service": settings.PROJECT_NAME,
         "version": "0.1.0",
-        "docs": "/docs",
+        **({"docs": "/docs"} if is_local else {}),
         "health": f"{settings.API_V1_STR}/health",
     }

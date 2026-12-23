@@ -34,8 +34,7 @@ function renderBar(filters: TradeFilterState = baseFilters, isExporting = false)
         filters={filters}
         onFilterChange={onFilterChange}
         onResetFilters={onResetFilters}
-        onExportCsv={onExportCsv}
-        isExporting={isExporting}
+        exportCsv={{ onClick: onExportCsv, isExporting, disabled: false }}
       />
     </QueryClientProvider>,
   );
@@ -152,7 +151,7 @@ describe('TradeFilterBar', () => {
     expect(onFilterChange).toHaveBeenCalledWith({ strategy: 'VWAP Reclaim', page: 1 });
 
     onFilterChange.mockClear();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tag' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Habit or tag' }), {
       target: { value: 'tag-1' },
     });
     expect(onFilterChange).toHaveBeenCalledWith({ tag_id: 'tag-1', page: 1 });

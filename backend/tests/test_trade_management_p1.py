@@ -46,7 +46,7 @@ async def test_trade_deletion_success_and_cascade(client: AsyncClient):
     assert del_res.json()["data"]["trade_id"] == trade_id
 
     # Verify 404 on get
-    get_res = await client.get(f"/api/v1/trades/{trade_id}")
+    get_res = await client.get(f"/api/v1/trades/{trade_id}?account_id={account_id}")
     assert get_res.status_code == 404
 
     # Verify trade is gone from list
@@ -184,7 +184,7 @@ async def test_trade_edit_account_isolation(client: AsyncClient):
     assert patch_res.status_code == 404
 
     # Verify unchanged
-    get_res = await client.get(f"/api/v1/trades/{trade_id}")
+    get_res = await client.get(f"/api/v1/trades/{trade_id}?account_id={acc1_id}")
     assert get_res.json()["data"]["net_pnl"] == 50.0
 
 

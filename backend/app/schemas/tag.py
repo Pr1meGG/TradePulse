@@ -1,10 +1,16 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+TagKind = Literal["LABEL", "HABIT"]
 
 
 class TagCreate(BaseModel):
     account_id: str | None = None
     name: str = Field(..., min_length=1, max_length=50)
     color: str = Field(default="#3B82F6", min_length=1, max_length=20)
+    kind: TagKind = "LABEL"
+    words: str | None = Field(default=None, max_length=200)
 
     @field_validator("name")
     @classmethod
@@ -26,6 +32,8 @@ class TagCreate(BaseModel):
 class TagUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=50)
     color: str | None = Field(default=None, min_length=1, max_length=20)
+    kind: TagKind | None = None
+    words: str | None = Field(default=None, max_length=200)
 
     @field_validator("name")
     @classmethod
@@ -55,4 +63,9 @@ class TagResponse(BaseModel):
     account_id: str
     name: str
     color: str
+    kind: TagKind = "LABEL"
+    words: str | None = None
 
+
+class TagTrades(BaseModel):
+    trade_ids: list[str] = Field(..., min_length=1, max_length=5000)

@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from app.core.trade_integrity import TRADE_DECIMAL_BOUNDS
+
 
 class RowValidator:
     """Validates individual normalized trade candidate fields according to financial rules."""
@@ -19,6 +21,22 @@ class RowValidator:
         require_execution_fields: bool = True,
     ) -> list[str]:
         errors: list[str] = []
+
+        # The database's own limits, so one row cannot fail the whole import.
+        for name, value in (
+            ("quantity", quantity),
+            ("open_price", open_price),
+            ("close_price", close_price),
+            ("gross_pnl", gross_pnl),
+            ("net_pnl", net_pnl),
+        ):
+            digits, decimals = TRADE_DECIMAL_BOUNDS[name]
+            if value is not None and not abs(value) < 10 ** (digits - decimals):
+                errors.append(f"{name.replace('_', ' ').capitalize()} is too large")
+        if ticket and len(ticket) > 100:
+            errors.append("Ticket is longer than 100 characters")
+        if symbol and len(symbol) > 50:
+            errors.append("Symbol is longer than 50 characters")
 
         if not ticket or not str(ticket).strip():
             errors.append("Ticket identifier is missing or empty")

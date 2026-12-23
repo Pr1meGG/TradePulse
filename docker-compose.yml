@@ -4,7 +4,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      # There is no login, so the API answers this computer only.
+      - "127.0.0.1:8000:8000"
     environment:
       - ENVIRONMENT=production
       - DEBUG=false
@@ -20,9 +21,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

@@ -3,11 +3,14 @@ import io
 from datetime import datetime
 from typing import Any
 
-import openpyxl
-
+from app.core.trade_integrity import TRADE_DECIMAL_BOUNDS
 from app.ingestion.base import BaseTradeParser, NormalizedTradeCandidate, ParseResult
 from app.ingestion.normalizer import ValueNormalizer
 from app.ingestion.validator import RowValidator
+from app.ingestion.workbook import FileTooBig, RowLimit, open_workbook
+
+# Words in the type column of a row that is not a closed trade.
+NOT_TRADES = ("balance", "credit", "deposit", "withdrawal", "limit", "stop")
 
 
 class MT4MT5Parser(BaseTradeParser):
@@ -38,6 +41,66 @@ class MT4MT5Parser(BaseTradeParser):
                 return canonical
         return None
 
+    def _map_headers(self, row: list[Any] | tuple[Any, ...]) -> dict[str, int]:
+        """Which column holds what, or nothing when this is not the heading of a trade table.
+
+        MetaTrader's own reports head two columns "Price", and MT5 two "Time": opened, then closed.
+        """
+        mapped: dict[str, int] = {}
+        for column, cell in enumerate(row):
+            if cell is None or not str(cell).strip():
+                continue
+            plain = str(cell).strip().lower()
+            if plain in ("time", "price"):
+                name = f"open_{plain}" if f"open_{plain}" not in mapped else f"close_{plain}"
+            else:
+                name = self._normalize_header(str(cell))
+            if name:
+                mapped[name] = column
+        found = "ticket" in mapped and {"profit", "open_price", "symbol"} & mapped.keys()
+        return mapped if found else {}
+
+    def _read_rows(
+        self,
+        rows: list[Any],
+        header_map: dict[str, int],
+        header_row: int,
+        account_timezone: str,
+        candidates: list[NormalizedTradeCandidate],
+        warnings: list[str],
+    ) -> None:
+        body: list[tuple[int, Any]] = []
+        for number, row in enumerate(rows[header_row:], start=header_row + 1):
+            if self._map_headers(row):
+                break  # The next table lists orders or open trades, not closed ones.
+            if any(value is not None and str(value).strip() for value in row):
+                body.append((number, row))
+
+        dates = [header_map[name] for name in ("open_time", "close_time") if name in header_map]
+        day_first, warning = ValueNormalizer.day_comes_first(
+            row[column] for _, row in body for column in dates if column < len(row)
+        )
+        if warning:
+            warnings.append(warning)
+
+        skipped = 0
+        for number, row in body:
+            column = header_map.get("trade_type")
+            kind = (
+                str(row[column] or "").lower() if column is not None and column < len(row) else ""
+            )
+            if any(word in kind.split() for word in NOT_TRADES):
+                skipped += 1
+                continue
+            candidate = self._process_row(row, header_map, number, account_timezone, day_first)
+            if candidate is not None:
+                candidates.append(candidate)
+        if skipped:
+            warnings.append(
+                f"{skipped} row{'s' if skipped != 1 else ''} left out: deposits, credits and "
+                "orders that never opened are not trades."
+            )
+
     def can_parse(self, file_content: bytes, filename: str) -> bool:
         lower_name = filename.lower()
         if not (
@@ -58,11 +121,9 @@ class MT4MT5Parser(BaseTradeParser):
                     ):
                         return True
             else:
-                wb = openpyxl.load_workbook(
-                    io.BytesIO(file_content), data_only=True, read_only=True
-                )
+                wb = open_workbook(file_content)
                 for sheet in wb.worksheets:
-                    for row in sheet.iter_rows(values_only=True, max_row=15):
+                    for row in RowLimit().sheet(sheet, max_row=15):
                         if not row:
                             continue
                         normalized = [self._normalize_header(str(c)) for c in row if c is not None]
@@ -70,6 +131,8 @@ class MT4MT5Parser(BaseTradeParser):
                             "profit" in normalized or "symbol" in normalized
                         ):
                             return True
+        except FileTooBig:
+            raise
         except Exception:
             return False
         return False
@@ -91,37 +154,30 @@ class MT4MT5Parser(BaseTradeParser):
         errors: list[str] = []
 
         try:
-            wb = openpyxl.load_workbook(io.BytesIO(file_content), data_only=True)
-            target_sheet = None
+            wb = open_workbook(file_content)
+            limit = RowLimit()
+            all_rows: list[Any] = []
             header_map: dict[str, int] = {}
             header_row_index = -1
 
             # Search across all worksheets to locate the MT4/MT5 trade table
             for sheet in wb.worksheets:
-                rows_list = list(sheet.iter_rows(values_only=True))
+                rows_list = list(limit.sheet(sheet))
                 for row_idx, row in enumerate(rows_list, start=1):
                     if not row or all(v is None for v in row):
                         continue
 
-                    mapped: dict[str, int] = {}
-                    for col_idx, cell_value in enumerate(row):
-                        if cell_value is not None:
-                            canonical = self._normalize_header(str(cell_value))
-                            if canonical:
-                                mapped[canonical] = col_idx
-
-                    if "ticket" in mapped and (
-                        "profit" in mapped or "open_price" in mapped or "symbol" in mapped
-                    ):
+                    mapped = self._map_headers(row)
+                    if mapped:
                         header_map = mapped
                         header_row_index = row_idx
-                        target_sheet = sheet
+                        all_rows = rows_list
                         break
 
-                if target_sheet is not None:
+                if header_map:
                     break
 
-            if not target_sheet or not header_map:
+            if not header_map:
                 errors.append(
                     "Could not identify required MT4/MT5 table headers (e.g. Ticket, Open Time, Profit)"
                 )
@@ -135,18 +191,12 @@ class MT4MT5Parser(BaseTradeParser):
                     errors=errors,
                 )
 
-            # Re-read data rows starting after header row
-            all_rows = list(target_sheet.iter_rows(values_only=True))
-            data_rows = all_rows[header_row_index:]
+            self._read_rows(
+                all_rows, header_map, header_row_index, account_timezone, candidates, warnings
+            )
 
-            for row_idx, row in enumerate(data_rows, start=header_row_index + 1):
-                if not row or all(v is None for v in row):
-                    continue
-
-                candidate = self._process_row(row, header_map, row_idx, account_timezone)
-                if candidate is not None:
-                    candidates.append(candidate)
-
+        except FileTooBig:
+            raise
         except Exception as e:
             errors.append(f"Failed to parse Excel file: {str(e)}")
 
@@ -171,7 +221,7 @@ class MT4MT5Parser(BaseTradeParser):
 
         try:
             content_str = file_content.decode("utf-8-sig", errors="ignore")
-            reader = list(csv.reader(io.StringIO(content_str)))
+            reader = list(RowLimit().rows(csv.reader(io.StringIO(content_str))))
 
             header_map: dict[str, int] = {}
             header_row_index = -1
@@ -179,16 +229,8 @@ class MT4MT5Parser(BaseTradeParser):
             for row_idx, row in enumerate(reader, start=1):
                 if not row:
                     continue
-                mapped: dict[str, int] = {}
-                for col_idx, cell_value in enumerate(row):
-                    if cell_value:
-                        canonical = self._normalize_header(str(cell_value))
-                        if canonical:
-                            mapped[canonical] = col_idx
-
-                if "ticket" in mapped and (
-                    "profit" in mapped or "open_price" in mapped or "symbol" in mapped
-                ):
+                mapped = self._map_headers(row)
+                if mapped:
                     header_map = mapped
                     header_row_index = row_idx
                     break
@@ -205,14 +247,12 @@ class MT4MT5Parser(BaseTradeParser):
                     errors=errors,
                 )
 
-            data_rows = reader[header_row_index:]
-            for row_idx, row in enumerate(data_rows, start=header_row_index + 1):
-                if not row or all(not str(v).strip() for v in row):
-                    continue
-                candidate = self._process_row(row, header_map, row_idx, account_timezone)
-                if candidate is not None:
-                    candidates.append(candidate)
+            self._read_rows(
+                reader, header_map, header_row_index, account_timezone, candidates, warnings
+            )
 
+        except FileTooBig:
+            raise
         except Exception as e:
             errors.append(f"Failed to parse CSV file: {str(e)}")
 
@@ -236,6 +276,7 @@ class MT4MT5Parser(BaseTradeParser):
         header_map: dict[str, int],
         row_idx: int,
         account_timezone: str,
+        day_first: bool,
     ) -> NormalizedTradeCandidate | None:
         def get_val(key: str) -> Any:
             col = header_map.get(key)
@@ -261,27 +302,46 @@ class MT4MT5Parser(BaseTradeParser):
         raw_symbol = get_val("symbol")
         symbol = ValueNormalizer.parse_symbol(raw_symbol)
 
-        quantity = ValueNormalizer.parse_float(get_val("quantity"), default=0.0)
-        open_price = ValueNormalizer.parse_float(get_val("open_price"), default=0.0)
-        close_price = ValueNormalizer.parse_float(get_val("close_price"), default=0.0)
-        stop_loss = ValueNormalizer.parse_float(get_val("stop_loss"), default=0.0)
-        take_profit = ValueNormalizer.parse_float(get_val("take_profit"), default=0.0)
-        commission = ValueNormalizer.parse_float(get_val("commission"), default=0.0)
-        taxes = ValueNormalizer.parse_float(get_val("taxes"), default=0.0)
-        swap = ValueNormalizer.parse_optional_float(get_val("swap"))
-        profit = ValueNormalizer.parse_float(get_val("profit"), default=0.0)
+        number_errors: list[str] = []
+
+        def number(key: str, blank: float | None = 0.0) -> float | None:
+            try:
+                value = ValueNormalizer.read_number(get_val(key))
+            except ValueError:
+                label = key.replace("_", " ").capitalize()
+                number_errors.append(f"{label} '{str(get_val(key))[:40]}' is not a number")
+                return blank
+            digits, decimals = TRADE_DECIMAL_BOUNDS.get(key, (15, 2))
+            if value is not None and not abs(value) < 10 ** (digits - decimals):
+                number_errors.append(f"{key.replace('_', ' ').capitalize()} is too large")
+                return blank
+            return blank if value is None else value
+
+        quantity = number("quantity")
+        open_price = number("open_price")
+        close_price = number("close_price")
+        stop_loss = number("stop_loss")
+        take_profit = number("take_profit")
+        commission = number("commission")
+        taxes = number("taxes")
+        swap = number("swap", blank=None)
+        profit = number("profit", blank=None)
         notes = str(get_val("notes")).strip() if get_val("notes") else None
 
-        open_time = ValueNormalizer.parse_datetime(get_val("open_time"), account_timezone)
-        close_time = ValueNormalizer.parse_datetime(get_val("close_time"), account_timezone)
+        open_time = ValueNormalizer.parse_datetime(
+            get_val("open_time"), account_timezone, day_first
+        )
+        close_time = ValueNormalizer.parse_datetime(
+            get_val("close_time"), account_timezone, day_first
+        )
 
         duration_seconds = 0
         if open_time and close_time and close_time >= open_time:
             duration_seconds = int((close_time - open_time).total_seconds())
 
-        gross_pnl = round(profit, 2)
+        gross_pnl = round(profit, 2) if profit is not None else None
         swap_num = swap if swap is not None else 0.0
-        net_pnl = round(profit + commission + taxes + swap_num, 2)
+        net_pnl = round(profit + commission + taxes + swap_num, 2) if profit is not None else None
 
         # Build raw payload for auditing
         raw_payload = {
@@ -303,6 +363,10 @@ class MT4MT5Parser(BaseTradeParser):
             net_pnl=net_pnl,
         )
 
+        if trade_type is None:
+            validation_errors = [e for e in validation_errors if "trade type" not in e]
+            number_errors.append(f"Type '{str(raw_type)[:40]}' is not buy or sell")
+        validation_errors = number_errors + validation_errors
         is_valid = len(validation_errors) == 0
 
         # Fallback times so candidate dataclass is always safely formed

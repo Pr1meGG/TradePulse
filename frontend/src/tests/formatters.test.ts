@@ -6,6 +6,8 @@ import {
   formatDuration,
   formatDateTime,
   formatPrice,
+  formatCompactInr,
+  zonedDayRange,
 } from '../utils/formatters';
 
 describe('Formatters utility functions', () => {
@@ -95,6 +97,36 @@ describe('Formatters utility functions', () => {
     it('handles null or invalid date', () => {
       expect(formatDateTime(null)).toBe('—');
       expect(formatDateTime('invalid-date')).toBe('invalid-date');
+    });
+  });
+
+  describe('formatCompactInr', () => {
+    it('uses Indian units and keeps the sign', () => {
+      expect(formatCompactInr(0)).toBe('₹0');
+      expect(formatCompactInr(-950)).toBe('-₹950');
+      expect(formatCompactInr(12500)).toBe('₹12.5k');
+      expect(formatCompactInr(-250000)).toBe('-₹2.5L');
+      expect(formatCompactInr(30000000)).toBe('₹3Cr');
+    });
+  });
+
+  describe('zonedDayRange', () => {
+    it('covers one calendar day in the book timezone', () => {
+      expect(zonedDayRange('2026-12-18', 'Asia/Kolkata')).toEqual({
+        start: '2026-12-17T18:30:00.000Z',
+        end: '2026-12-18T18:29:59.999999Z',
+      });
+    });
+
+    it('follows daylight saving changes, when a day has 23 or 25 hours', () => {
+      expect(zonedDayRange('2026-03-08', 'America/New_York')).toEqual({
+        start: '2026-03-08T05:00:00.000Z',
+        end: '2026-03-09T03:59:59.999999Z',
+      });
+      expect(zonedDayRange('2026-11-01', 'America/New_York')).toEqual({
+        start: '2026-11-01T04:00:00.000Z',
+        end: '2026-11-02T04:59:59.999999Z',
+      });
     });
   });
 });

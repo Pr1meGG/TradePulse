@@ -1,9 +1,10 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ExitResultSummary } from '../components/dashboard/ExitResultSummary';
 import { StrategyBreakdownSection } from '../components/analytics/StrategyBreakdownSection';
-import { RadarScorecard } from '../components/analytics/RadarScorecard';
+import { breakEvenRate } from '../components/analytics/WinRing';
+import { Scorecard } from '../components/analytics/Scorecard';
 import { SettingsView } from '../views/SettingsView';
 import { CreateAccountModal } from '../components/account/CreateAccountModal';
 import { accountsApi } from '../api/accountsApi';
@@ -34,7 +35,7 @@ vi.mock('../api/tagsApi', () => ({
   },
 }));
 
-describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Capital Settings', () => {
+describe('ExitResultSummary, StrategyBreakdownSection, Scorecard, and No-Capital Settings', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
@@ -47,7 +48,7 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
     });
     useToastStore.setState({ toasts: [] });
     useAccountStore.setState({
-      selectedAccountId: 'acc-synth-1',
+      selectedAccountId: 'acc-1',
       isCreateAccountModalOpen: false,
     });
   });
@@ -111,7 +112,7 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
 
     render(
       <QueryClientProvider client={queryClient}>
-        <ExitResultSummary accountId="acc-synth-1" currency="USD" />
+        <ExitResultSummary accountId="acc-1" currency="USD" />
       </QueryClientProvider>
     );
 
@@ -119,7 +120,7 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
       expect(screen.getByText('+₹1,14,000.00')).toBeInTheDocument();
     });
 
-    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-synth-1', 'result');
+    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'result', undefined);
     expect(screen.getByText('TP')).toBeInTheDocument();
     expect(screen.getByText('13')).toBeInTheDocument();
     expect(screen.getByText('SL')).toBeInTheDocument();
@@ -162,35 +163,41 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
     ];
     vi.mocked(analyticsApi.getBreakdowns).mockResolvedValue(strategyItems);
     const onManageTags = vi.fn();
+    const onOpenTrades = vi.fn();
 
     render(
       <QueryClientProvider client={queryClient}>
         <StrategyBreakdownSection
-          accountId="acc-synth-1"
+          accountId="acc-1"
           currency="USD"
           onManageTags={onManageTags}
+          onOpenTrades={onOpenTrades}
         />
       </QueryClientProvider>
     );
 
     await waitFor(() => {
-      expect(screen.getByText('+₹1,09,250.50')).toBeInTheDocument();
+      expect(screen.getAllByText('+₹1,09,250.50').length).toBeGreaterThan(0);
     });
 
-    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-synth-1', 'strategy');
-    expect(screen.getByText('radar')).toBeInTheDocument();
-    expect(screen.getByText('ORB Scalp')).toBeInTheDocument();
-    expect(screen.getByText('-₹1,950.50')).toBeInTheDocument();
+    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'strategy', undefined);
+    // The strongest is open at first; picking another opens that one.
+    expect(screen.getByRole('region', { name: 'radar in detail' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /ORB Scalp/ }));
+    const detail = screen.getByRole('region', { name: 'ORB Scalp in detail' });
+    expect(within(detail).getByText('-₹1,950.50')).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole('button', { name: /See these 12 trades/ }));
+    expect(onOpenTrades).toHaveBeenCalledWith({ strategy: 'ORB Scalp' });
 
     fireEvent.click(screen.getByRole('button', { name: /Manage Tags in Settings/i }));
     expect(onManageTags).toHaveBeenCalledOnce();
   });
 
-  it('renders RadarScorecard metrics in INR en-IN and handles empty summary', () => {
+  it('renders Scorecard metrics in INR en-IN and handles empty summary', () => {
     const { rerender } = render(
-      <RadarScorecard summary={null} currency="USD" isLoading={false} />
+      <Scorecard summary={null} currency="USD" isLoading={false} />
     );
-    expect(screen.getByText(/Add closed trades to render your full radar scorecard/i)).toBeInTheDocument();
+    expect(screen.getByText(/Log a closed trade to see your numbers/i)).toBeInTheDocument();
 
     const summary: KPIHUDMetrics = {
       total_trades: 1234,
@@ -220,9 +227,9 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
       total_return_percentage: null,
     };
 
-    rerender(<RadarScorecard summary={summary} currency="USD" isLoading={false} />);
+    rerender(<Scorecard summary={summary} currency="USD" isLoading={false} />);
 
-    expect(screen.getByText('Performance Radar Scorecard')).toBeInTheDocument();
+    expect(screen.getByText('Scorecard')).toBeInTheDocument();
     expect(screen.getByText('+₹1,13,349.75')).toBeInTheDocument();
     expect(screen.getByText('₹2,50,000.00')).toBeInTheDocument();
     expect(screen.getByText('₹1,36,650.25')).toBeInTheDocument();
@@ -233,9 +240,9 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
 
   it('omits capital/balance inputs from SettingsView and CreateAccountModal and keeps INR (₹) display', async () => {
     vi.mocked(accountsApi.getAccount).mockResolvedValue({
-      id: 'acc-synth-1',
-      name: 'Legacy USD Synth',
-      broker: 'Synthetic Broker',
+      id: 'acc-1',
+      name: 'Older USD book',
+      broker: 'Test Broker',
       account_number: null,
       currency: 'USD',
       source_timezone: 'Asia/Kolkata',
@@ -246,25 +253,28 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
     });
     vi.mocked(tagsApi.getTags).mockResolvedValue([]);
 
-    const onNavigate = vi.fn();
     render(
       <QueryClientProvider client={queryClient}>
-        <SettingsView onNavigate={onNavigate} />
+        <SettingsView />
       </QueryClientProvider>
     );
 
     await waitFor(() => {
-      expect(screen.getByDisplayValue('Legacy USD Synth')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Older USD book')).toBeInTheDocument();
     });
 
     expect(screen.getByDisplayValue('INR (₹)')).toHaveAttribute('readonly');
     expect(screen.queryByLabelText(/Initial Balance/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Starting Balance/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Manage Capital Added/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Manual-First & Platform Import Guide/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Manage Tags/i }));
-    expect(onNavigate).toHaveBeenCalledWith('tags');
+    // One section shows at a time.
+    fireEvent.click(screen.getByRole('button', { name: 'Import guide' }));
+    expect(screen.getByText(/Manual-First & Platform Import Guide/i)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Older USD book')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
+    expect(await screen.findByRole('button', { name: 'New Tag' })).toBeInTheDocument();
 
     useAccountStore.setState({ isCreateAccountModalOpen: true });
     render(
@@ -277,5 +287,11 @@ describe('ExitResultSummary, StrategyBreakdownSection, RadarScorecard, and No-Ca
     expect(screen.queryByLabelText(/Initial Balance/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Starting Balance/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/10000/i)).not.toBeInTheDocument();
+  });
+
+  it('works out the win rate that breaks even', () => {
+    expect(breakEvenRate(300, 100)).toBe(25);
+    expect(breakEvenRate(300, -100)).toBe(25);
+    expect(breakEvenRate(0, 100)).toBeNull();
   });
 });

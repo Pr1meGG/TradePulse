@@ -9,6 +9,8 @@ interface AccountState {
   setAddTradeModalOpen: (open: boolean) => void;
   isCapitalEventsModalOpen: boolean;
   setCapitalEventsModalOpen: (open: boolean) => void;
+  isQuickJumpOpen: boolean;
+  setQuickJumpOpen: (open: boolean) => void;
 }
 
 const STORAGE_KEY = 'tradepulse_selected_account_id';
@@ -29,4 +31,6 @@ export const useAccountStore = create<AccountState>((set) => ({
   setAddTradeModalOpen: (open: boolean) => set({ isAddTradeModalOpen: open }),
   isCapitalEventsModalOpen: false,
   setCapitalEventsModalOpen: (open: boolean) => set({ isCapitalEventsModalOpen: open }),
+  isQuickJumpOpen: false,
+  setQuickJumpOpen: (open: boolean) => set({ isQuickJumpOpen: open }),
 }));

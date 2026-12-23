@@ -2,9 +2,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.columns import UTCDateTime
 from app.core.database import Base
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ class RawImportRecord(Base):
     is_valid: Mapped[bool] = mapped_column(Boolean, nullable=False)
     validation_errors: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime,
         nullable=False,
         default=lambda: datetime.now(UTC),
     )

@@ -323,7 +323,7 @@ async def test_deleting_tag_preserves_trades(client: AsyncClient):
     assert del_res.status_code == 200
 
     # Trade MUST still exist
-    get_trade = await client.get(f"/api/v1/trades/{trade_id}")
+    get_trade = await client.get(f"/api/v1/trades/{trade_id}?account_id={account_id}")
     assert get_trade.status_code == 200
     trade_data = get_trade.json()["data"]
     assert trade_data["id"] == trade_id
@@ -371,7 +371,7 @@ async def test_deleting_tag_removes_associations_correctly(client: AsyncClient):
     assert del_res.status_code == 200
 
     # Fetch trade: should now only have Tag 2
-    get_trade = await client.get(f"/api/v1/trades/{trade_id}")
+    get_trade = await client.get(f"/api/v1/trades/{trade_id}?account_id={account_id}")
     trade_data = get_trade.json()["data"]
     remaining_tags = trade_data["tags"]
     assert len(remaining_tags) == 1

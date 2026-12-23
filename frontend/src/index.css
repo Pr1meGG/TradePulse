@@ -1,38 +1,341 @@
 @import "tailwindcss";
-@config "../tailwind.config.js";
+
+/* Room to show a whole page without scrolling it. */
+@custom-variant fit (@media (min-width: 64rem) and (min-height: 42rem));
+
+/* Near-black panels that lighten as they rise, each edged by a one-pixel ring.
+   Colour carries meaning: indigo for what can be pressed, green and red for money,
+   amber for habits, sky for progress and trailing stops. One theme, and it is dark. */
+:root {
+  --app-header-height: 5rem;
+  color-scheme: dark;
+  --canvas: #000000;
+  --surface: #0f0f13;
+  --sunken: #17171c;
+  --hover: #212128;
+  --rule: #27272f;
+  --rule-strong: #5b5b68;
+  --ink: #f7f7fb;
+  --ink-2: #d5d5de;
+  --muted: #a2a1b3;
+  --accent: #5b5cf0;
+  --accent-hover: #4e4fdd;
+  --accent-soft: #1b1b40;
+  --link: #a7a6f8;
+  --gain: #19cb9c;
+  --gain-soft: #0b2f27;
+  --loss: #ff6b76;
+  --loss-soft: #3d161c;
+  --warn: #ffb547;
+  --warn-soft: #33230b;
+  --mark: #5cc8ff;
+  --mark-soft: #0d2b3b;
+  /* Deep fills that white text can sit on. */
+  --gain-fill: #0a7a5e;
+  --loss-fill: #c22f42;
+  --harbour: #4340c9;
+  --pill: #30303a;
+  --slate: #8f8ea0;
+  /* Filled controls, and frosted glass over the page. */
+  --fill: rgb(140 140 170 / 0.15);
+  --fill-hover: rgb(140 140 170 / 0.26);
+  --glass: rgb(20 20 26 / 0.8);
+  --scrim: rgb(0 0 0 / 0.62);
+  --ring: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+  --card-shadow: var(--ring);
+  --button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 18px -8px rgb(91 92 240 / 0.9);
+  --pill-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 2px 6px rgb(0 0 0 / 0.4);
+  --float-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 64px -16px rgb(0 0 0 / 0.9);
+}
+
+@theme inline {
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-hover: var(--hover);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-link: var(--link);
+  --color-gain: var(--gain);
+  --color-gain-soft: var(--gain-soft);
+  --color-loss: var(--loss);
+  --color-loss-soft: var(--loss-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-mark: var(--mark);
+  --color-mark-soft: var(--mark-soft);
+  --color-harbour: var(--harbour);
+  --color-pill: var(--pill);
+  --color-fill: var(--fill);
+  --color-fill-hover: var(--fill-hover);
+  --color-scrim: var(--scrim);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@property --l {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --r {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 
 @layer base {
-  :root {
-    --app-header-height: 3.5rem;
-  }
-
   html {
-    scroll-padding-top: var(--app-header-height, 3.5rem);
+    scroll-padding-top: var(--app-header-height);
   }
 
   body {
-    background-color: #080B11;
-    color: #CBD5E1;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
     min-height: 100vh;
+    background: radial-gradient(56rem 26rem at 50% -9rem, rgb(91 92 240 / 0.2), transparent) no-repeat, var(--canvas);
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  [role="button"],
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: #ffffff;
   }
 }
 
-/* Custom terminal scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer components {
+  /* Figures: every digit takes the same width, so columns line up. */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .field {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--fill);
+    box-shadow: var(--ring);
+    color: var(--ink);
+    font-size: 0.9375rem;
+    padding: 0.5625rem 0.875rem;
+    transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
+  }
+  .field:hover:not(:disabled) {
+    background-color: var(--fill-hover);
+  }
+  .field option {
+    background: var(--surface);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a2a1b3' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 1rem;
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--link);
+    box-shadow: 0 0 0 3px rgb(91 92 240 / 0.45);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--loss);
+  }
+  .field:disabled,
+  .field:read-only:not(select) {
+    background-color: rgb(140 140 170 / 0.08);
+  }
+  .field:disabled {
+    opacity: 0.6;
+  }
+
+  /* Depth comes from the ring and a lighter grey, not from shadows on black. */
+  .ring-panel {
+    box-shadow: var(--ring);
+  }
+  .card {
+    box-shadow: var(--card-shadow);
+  }
+  .harbour {
+    background-image: linear-gradient(140deg, #5b52ea, #4340c9 48%, #29277f);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+
+  /* Glass: menus, sheets and the nav bar let the page show through. */
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: var(--float-shadow);
+  }
+  .nav-pill {
+    background: var(--glass);
+    backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 10px 30px -10px rgb(0 0 0 / 0.8);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .nav-pill {
+      background: var(--surface);
+      backdrop-filter: none;
+    }
+  }
+  .nav-links {
+    transition: --l 420ms cubic-bezier(0.16, 1, 0.3, 1), --r 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .nav-links[data-heading='right'] {
+    transition-duration: 640ms, 320ms;
+  }
+  .nav-links[data-heading='left'] {
+    transition-duration: 320ms, 640ms;
+  }
+  .nav-light {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    pointer-events: none;
+    background: var(--accent);
+    color: #ffffff;
+    clip-path: inset(0 var(--r) 0 var(--l) round 10px);
+    transition: opacity 200ms;
+  }
+
+  /* A page is a column. When it fits the window, its panel takes the space
+     that is left and only the panel's body scrolls. */
+  .page {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1rem;
+    @variant fit {
+      height: 100%;
+    }
+  }
+  .panel {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    @variant fit {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+  }
+  /* A panel that is only as tall as its content, up to the space there is. */
+  .panel-hug {
+    @variant fit {
+      flex: 0 1 auto;
+    }
+  }
+  .panel-body {
+    min-width: 0;
+    @variant fit {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--rule-strong) transparent;
+    }
+  }
+
+  .panel-hug > .panel-body {
+    @variant fit {
+      flex: 0 1 auto;
+    }
+  }
+
+  /* Bars fade towards the zero line. */
+  .bar-up {
+    background: linear-gradient(to top, color-mix(in srgb, var(--gain) 60%, var(--gain-fill)), var(--gain));
+  }
+  .bar-down {
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--loss) 45%, var(--loss-fill)), var(--loss));
+  }
+  .bar-down-flat {
+    background: linear-gradient(to top, color-mix(in srgb, var(--loss) 45%, var(--loss-fill)), var(--loss));
+  }
+  .bar-right {
+    background: linear-gradient(to right, color-mix(in srgb, var(--gain) 60%, var(--gain-fill)), var(--gain));
+  }
+  .bar-left {
+    background: linear-gradient(to left, color-mix(in srgb, var(--loss) 45%, var(--loss-fill)), var(--loss));
+  }
+
+  .grow-y {
+    animation: grow-y 420ms var(--ease-spring) backwards;
+  }
+  .grow-x {
+    animation: grow-x 420ms var(--ease-spring) backwards;
+  }
+  .draw-in {
+    animation: draw-in 700ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  .enter-fade {
+    animation: enter-fade 140ms ease-out;
+  }
+  .enter-rise {
+    animation: enter-rise 320ms var(--ease-spring);
+  }
+  .enter-drawer {
+    animation: enter-drawer 380ms var(--ease-spring);
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: #080B11;
+@keyframes enter-fade {
+  from { opacity: 0; }
+}
+@keyframes enter-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+}
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes draw-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes enter-drawer {
+  from { transform: translateX(100%); }
 }
 
-::-webkit-scrollbar-thumb {
-  background: #1E2638;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #2A364F;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

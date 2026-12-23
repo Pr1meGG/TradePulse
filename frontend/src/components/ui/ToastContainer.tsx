@@ -1,57 +1,44 @@
 import React from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useToastStore } from '../../stores/useToastStore';
-import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+
+const TONES = {
+  success: { Icon: CheckCircle2, className: 'text-gain' },
+  error: { Icon: AlertCircle, className: 'text-loss' },
+  warning: { Icon: AlertTriangle, className: 'text-warn' },
+  info: { Icon: Info, className: 'text-link' },
+};
 
 export const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useToastStore();
 
-  if (toasts.length === 0) return null;
-
   return (
     <div
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+      className="pointer-events-none fixed inset-x-4 bottom-20 md:bottom-4 z-[60] flex flex-col gap-2 sm:left-auto sm:w-96"
       aria-live="polite"
     >
       {toasts.map((toast) => {
-        let borderClass = 'border-slate-700 bg-[#0F1420] text-slate-200';
-        let Icon = Info;
-        let iconColor = 'text-blue-400';
-
-        if (toast.type === 'success') {
-          borderClass = 'border-emerald-500/40 bg-[#0A1A17] text-emerald-100';
-          Icon = CheckCircle2;
-          iconColor = 'text-emerald-400';
-        } else if (toast.type === 'error') {
-          borderClass = 'border-rose-500/40 bg-[#1A0D12] text-rose-100';
-          Icon = AlertCircle;
-          iconColor = 'text-rose-400';
-        } else if (toast.type === 'warning') {
-          borderClass = 'border-amber-500/40 bg-[#1A160A] text-amber-100';
-          Icon = AlertTriangle;
-          iconColor = 'text-amber-400';
-        }
-
+        const { Icon, className } = TONES[toast.type as keyof typeof TONES] ?? TONES.info;
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-lg border shadow-xl backdrop-blur transition-all animate-in slide-in-from-bottom-2 ${borderClass}`}
-            role="alert"
+            className="enter-rise pointer-events-auto flex items-start gap-3 glass rounded-xl p-3.5"
+            role={toast.type === 'error' ? 'alert' : 'status'}
           >
-            <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${iconColor}`} />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold">{toast.title}</div>
+            <Icon className={`mt-0.5 size-5 shrink-0 ${className}`} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-ink">{toast.title}</div>
               {toast.description && (
-                <div className="text-xs text-slate-400 mt-0.5 break-words">
-                  {toast.description}
-                </div>
+                <div className="mt-0.5 break-words text-sm text-muted">{toast.description}</div>
               )}
             </div>
             <button
+              type="button"
               onClick={() => removeToast(toast.id)}
-              className="p-1 hover:bg-white/10 rounded transition text-slate-400 hover:text-white"
+              className="-m-1 rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-ink"
               aria-label="Close notification"
             >
-              <X className="w-4 h-4" />
+              <X className="size-4" />
             </button>
           </div>
         );

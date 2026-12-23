@@ -6,11 +6,15 @@ export interface TagCreate {
   account_id: string;
   name: string;
   color?: string;
+  kind?: Tag['kind'];
+  words?: string | null;
 }
 
 export interface TagUpdate {
   name?: string;
   color?: string;
+  kind?: Tag['kind'];
+  words?: string | null;
 }
 
 export const tagsApi = {
@@ -23,11 +27,11 @@ export const tagsApi = {
 
   async createTag(
     accountIdOrData: string | TagCreate,
-    tagData?: { name: string; color?: string }
+    tagData?: Omit<TagCreate, 'account_id'>
   ): Promise<Tag> {
     const payload: TagCreate =
       typeof accountIdOrData === 'string'
-        ? { account_id: accountIdOrData, name: tagData?.name || '', color: tagData?.color }
+        ? { account_id: accountIdOrData, ...tagData, name: tagData?.name || '' }
         : accountIdOrData;
     const res = await apiClient.post<APIResponse<Tag>>('/tags', payload);
     if (!res.data.data) throw new Error('Failed to create tag');
@@ -40,6 +44,15 @@ export const tagsApi = {
     });
     if (!res.data.data) throw new Error('Failed to update tag');
     return res.data.data;
+  },
+
+  async addToTrades(tagId: string, tradeIds: string[], accountId: string): Promise<number> {
+    const res = await apiClient.post<APIResponse<{ added: number }>>(
+      `/tags/${tagId}/trades`,
+      { trade_ids: tradeIds },
+      { params: { account_id: accountId } }
+    );
+    return res.data.data?.added ?? 0;
   },
 
   async deleteTag(tagId: string, accountId: string): Promise<void> {

@@ -20,6 +20,8 @@ export const useToastStore = create<ToastState>((set) => ({
     set((state) => ({
       toasts: [...state.toasts, { ...toast, id }],
     }));
+    // An error stays until it is closed, so it can be read and acted on.
+    if (toast.type === 'error') return;
     setTimeout(() => {
       set((state) => ({
         toasts: state.toasts.filter((t) => t.id !== id),

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TradeDetailDrawer } from '../components/journal/TradeDetailDrawer';
@@ -267,7 +267,7 @@ describe('TradeDetailDrawer Component', () => {
         target: { value: 'ethusd' },
       });
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledTimes(1);
@@ -306,7 +306,7 @@ describe('TradeDetailDrawer Component', () => {
       const resultGroup = within(form).getByRole('group', { name: /Result/i });
       fireEvent.click(within(resultGroup).getByRole('button', { name: /^Manual close$/i }));
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledWith(
@@ -368,7 +368,7 @@ describe('TradeDetailDrawer Component', () => {
         target: { value: '  London Fade  ' },
       });
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledWith(
@@ -502,7 +502,7 @@ describe('TradeDetailDrawer Component', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Edit trade/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['trades'] });
@@ -517,6 +517,29 @@ describe('TradeDetailDrawer Component', () => {
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['trades'] });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['analytics'] });
       });
+    });
+
+    it('keeps a note typed while an earlier save is on its way', async () => {
+      vi.mocked(tradesApi.getTrade).mockResolvedValue(mockLegacyManualTrade);
+      renderDrawer('t-manual-200');
+      const note = await screen.findByLabelText('Note');
+      fireEvent.change(note, { target: { value: 'first thought' } });
+
+      const saved = {
+        ...mockLegacyManualTrade,
+        annotation: { notes: 'first thought', mistake_category: null, rating: null, updated_at: '2026-09-28T10:00:00Z' },
+      };
+      fireEvent.change(note, { target: { value: 'first thought, and a second' } });
+      act(() => {
+        queryClient.setQueriesData({ queryKey: ['trade', 't-manual-200'] }, saved);
+      });
+      expect(note).toHaveValue('first thought, and a second');
+    });
+
+    it('says so when a trade cannot be loaded', async () => {
+      vi.mocked(tradesApi.getTrade).mockRejectedValue(new Error('down'));
+      renderDrawer('t-manual-200');
+      expect(await screen.findByText('This trade could not be loaded.')).toBeInTheDocument();
     });
   });
 });

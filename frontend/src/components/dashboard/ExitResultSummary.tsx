@@ -1,162 +1,74 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldAlert, Target, TrendingDown, TrendingUp, Hand, HelpCircle } from 'lucide-react';
 import { analyticsApi } from '../../api/analyticsApi';
-import type { BreakdownItem, ExitResultKey } from '../../types/analytics';
+import { keepBook, useScope } from '../filters/useScope';
+import type { ExitResultKey } from '../../types/analytics';
 import { Card, CardHeader } from '../ui/Card';
+import { DivergingBar, Pnl } from '../ui/Pnl';
 import { Skeleton } from '../ui/Skeleton';
-import { formatCurrency } from '../../utils/formatters';
 
 interface ExitResultSummaryProps {
   accountId: string;
   currency?: string;
 }
 
-interface ExitBucketConfig {
-  key: ExitResultKey;
-  label: string;
-  shortHint: string;
-  borderClass: string;
-  bgClass: string;
-  iconClass: string;
-  Icon: React.ComponentType<{ className?: string }>;
-}
-
-const CANONICAL_BUCKETS: ExitBucketConfig[] = [
-  {
-    key: 'TP',
-    label: 'TP',
-    shortHint: 'Take Profit',
-    borderClass: 'border-emerald-500/30',
-    bgClass: 'bg-emerald-500/5',
-    iconClass: 'text-emerald-400',
-    Icon: TrendingUp,
-  },
-  {
-    key: 'SL',
-    label: 'SL',
-    shortHint: 'Stop Loss',
-    borderClass: 'border-rose-500/30',
-    bgClass: 'bg-rose-500/5',
-    iconClass: 'text-rose-400',
-    Icon: TrendingDown,
-  },
-  {
-    key: 'TRAILING_SL',
-    label: 'Trailing SL',
-    shortHint: 'Protected Exit',
-    borderClass: 'border-amber-500/30',
-    bgClass: 'bg-amber-500/5',
-    iconClass: 'text-amber-400',
-    Icon: ShieldAlert,
-  },
-  {
-    key: 'MANUAL_CLOSE',
-    label: 'Manual Close',
-    shortHint: 'Discretionary',
-    borderClass: 'border-indigo-500/30',
-    bgClass: 'bg-indigo-500/5',
-    iconClass: 'text-indigo-400',
-    Icon: Hand,
-  },
+const BUCKETS: Array<{ key: ExitResultKey; label: string; hint: string }> = [
+  { key: 'TP', label: 'TP', hint: 'Take profit' },
+  { key: 'SL', label: 'SL', hint: 'Stop loss' },
+  { key: 'TRAILING_SL', label: 'Trailing SL', hint: 'Stop moved with price' },
+  { key: 'MANUAL_CLOSE', label: 'Manual Close', hint: 'Closed by hand' },
+  { key: 'UNCLASSIFIED', label: 'Unclassified', hint: 'No exit recorded' },
 ];
 
-const UNCLASSIFIED_BUCKET: ExitBucketConfig = {
-  key: 'UNCLASSIFIED',
-  label: 'Unclassified',
-  shortHint: 'Legacy rows',
-  borderClass: 'border-slate-600/50',
-  bgClass: 'bg-slate-800/30',
-  iconClass: 'text-slate-400',
-  Icon: HelpCircle,
-};
-
-export const ExitResultSummary: React.FC<ExitResultSummaryProps> = ({
-  accountId,
-  currency = 'INR',
-}) => {
+export const ExitResultSummary: React.FC<ExitResultSummaryProps> = ({ accountId }) => {
+  const scope = useScope(accountId);
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ['analytics', 'breakdowns', accountId, 'result'],
-    queryFn: () => analyticsApi.getBreakdowns(accountId, 'result'),
+    queryKey: ['analytics', 'breakdowns', accountId, 'result', ...scope.key],
+    queryFn: () => analyticsApi.getBreakdowns(accountId, 'result', scope.params),
+    placeholderData: keepBook(accountId),
     enabled: !!accountId,
   });
 
-  const itemMap = new Map<string, BreakdownItem>();
-  items.forEach((item) => {
-    itemMap.set(item.key.toUpperCase(), item);
-  });
-
-  const unclassifiedItem = itemMap.get('UNCLASSIFIED');
-  const showUnclassified = Boolean(unclassifiedItem && unclassifiedItem.total_trades > 0);
-  const buckets = showUnclassified ? [...CANONICAL_BUCKETS, UNCLASSIFIED_BUCKET] : CANONICAL_BUCKETS;
+  const byKey = new Map(items.map((item) => [item.key.toUpperCase(), item]));
+  const rows = BUCKETS.map((bucket) => ({
+    ...bucket,
+    count: byKey.get(bucket.key)?.total_trades ?? 0,
+    netPnl: byKey.get(bucket.key)?.net_pnl ?? 0,
+  })).filter((row) => row.key !== 'UNCLASSIFIED' || row.count > 0);
+  const max = Math.max(...rows.map((row) => Math.abs(row.netPnl)));
 
   return (
-    <Card className="p-4 sm:p-5">
-      <CardHeader
-        title="Exit Result Summary"
-        subtitle="Account-scoped count and realized Net P&L by exit classification"
-        icon={<Target className="w-4 h-4 text-blue-400" />}
-        className="mb-3"
-      />
-
+    <Card className="panel">
+      <CardHeader title="How trades ended" subtitle="Net P&L by exit" />
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {CANONICAL_BUCKETS.map((b) => (
-            <div key={b.key} className="rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3 space-y-2">
-              <Skeleton className="h-3 w-16" />
-              <Skeleton className="h-6 w-12" />
-              <Skeleton className="h-4 w-24" />
-            </div>
+        <div className="space-y-4" aria-busy="true">
+          {BUCKETS.slice(0, 4).map((bucket) => (
+            <Skeleton key={bucket.key} className="h-10 w-full" />
           ))}
         </div>
       ) : (
-        <div
-          className={`grid grid-cols-2 gap-2.5 sm:grid-cols-4 ${
-            showUnclassified ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
-          }`}
-        >
-          {buckets.map((bucket) => {
-            const data = itemMap.get(bucket.key);
-            const count = data?.total_trades ?? 0;
-            const netPnl = data?.net_pnl ?? 0;
-            const isWin = netPnl > 0;
-            const isLoss = netPnl < 0;
-            const Icon = bucket.Icon;
-
-            return (
-              <div
-                key={bucket.key}
-                className={`min-w-0 rounded-lg border ${bucket.borderClass} ${bucket.bgClass} p-3 transition`}
-              >
-                <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 truncate">
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${bucket.iconClass}`} aria-hidden="true" />
-                    <span className="truncate">{bucket.label}</span>
-                  </span>
-                  <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#0A0E17]/80 border border-[#1E2638] text-slate-200 tabular-nums shrink-0">
-                    {count}
-                  </span>
-                </div>
-
-                <div
-                  className={`font-mono text-sm sm:text-base font-bold tabular-nums [overflow-wrap:anywhere] ${
-                    isWin
-                      ? 'text-emerald-400'
-                      : isLoss
-                      ? 'text-rose-400'
-                      : 'text-slate-300'
-                  }`}
-                >
-                  {formatCurrency(netPnl, currency, true)}
-                </div>
-
-                <div className="mt-1 text-[10px] text-slate-400 truncate">
-                  {bucket.shortHint}
+        <ul className="panel-body flex flex-col divide-y divide-rule">
+          {rows.map((row) => (
+            <li
+              key={row.key}
+              className="grid grid-cols-[minmax(0,1fr)_auto] content-center fit:max-h-28 fit:flex-1 items-center gap-x-4 gap-y-2 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[10rem_minmax(4rem,1fr)_8.5rem]"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-ink">{row.label}</div>
+                <div className="text-xs text-muted">{row.hint}</div>
+              </div>
+              <div className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+                <DivergingBar value={row.netPnl} max={max} />
+              </div>
+              <div className="text-right">
+                <Pnl value={row.netPnl} className="text-sm font-semibold" />
+                <div className="num text-xs text-muted">
+                  <span>{row.count}</span> <span>{row.count === 1 ? 'trade' : 'trades'}</span>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

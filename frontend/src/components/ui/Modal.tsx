@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useDialog } from './useDialog';
 
 interface ModalProps {
   isOpen: boolean;
@@ -21,7 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   subtitle,
   children,
   footer,
-  manageFocus = false,
+  manageFocus = true,
   dismissDisabled = false,
   maxWidth,
   size,
@@ -29,42 +30,7 @@ export const Modal: React.FC<ModalProps> = ({
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (isOpen && manageFocus) panelRef.current?.focus();
-  }, [isOpen, manageFocus]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !dismissDisabled) onClose();
-      const panel = panelRef.current;
-      if (e.key !== 'Tab' || !manageFocus || !panel) return;
-
-      const focusable = panel.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), [tabindex="0"]',
-      );
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (!first) {
-        e.preventDefault();
-        panel.focus();
-      } else if (active === panel || !panel.contains(active)) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      } else if ((!e.shiftKey && active === last) || (e.shiftKey && active === first)) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      }
-    };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [dismissDisabled, isOpen, manageFocus, onClose]);
+  useDialog(panelRef, { isOpen, onClose, manageFocus, dismissDisabled });
 
   if (!isOpen) return null;
 
@@ -78,39 +44,46 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
     >
       <div
-        className="fixed inset-0"
-        onClick={dismissDisabled ? undefined : onClose}
+        className="enter-fade fixed inset-0 bg-scrim backdrop-blur-[2px]"
+        // A stray click must not throw away what was typed.
+        onClick={() => {
+          if (!dismissDisabled && panelRef.current?.dataset.typed === undefined) onClose();
+        }}
         aria-hidden="true"
       />
       <div
         ref={panelRef}
+        onInput={(event) => {
+          event.currentTarget.dataset.typed = '';
+        }}
         tabIndex={manageFocus ? -1 : undefined}
-        className={`relative z-10 w-full ${widthClass} rounded-xl border border-[#1E2638] bg-[#0F1420] ${manageFocus ? 'p-4 outline-none sm:p-6' : 'p-6'} shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col`}
+        className={`enter-rise relative z-10 flex max-h-[92dvh] w-full flex-col glass rounded-t-[22px] outline-none sm:rounded-[22px] ${widthClass}`}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#1E2638] shrink-0">
+        <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
           <div className="min-w-0">
-            <h2 id={titleId} className="break-words text-base font-semibold text-slate-100">
+            <h2 id={titleId} className="break-words text-xl font-semibold leading-tight text-ink">
               {title}
             </h2>
-            {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
             disabled={dismissDisabled}
-            className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition disabled:opacity-40"
+            className="relative -mr-1 -mt-0.5 flex after:absolute after:-inset-1.5 size-8 shrink-0 items-center justify-center rounded-lg bg-fill text-muted transition-colors hover:bg-fill-hover hover:text-ink disabled:opacity-40"
             aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
+            <X className="size-4" strokeWidth={2.5} />
           </button>
         </div>
-        <div className="min-h-0 pt-4 overflow-y-auto flex-1">{children}</div>
-        {footer && <div className="mt-4 shrink-0 border-t border-[#1E2638] pt-4">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1 sm:px-6 sm:pb-6">{children}</div>
+        {footer && <div className="shrink-0 border-t border-rule px-5 py-4 sm:px-6">{footer}</div>}
       </div>
     </div>
   );

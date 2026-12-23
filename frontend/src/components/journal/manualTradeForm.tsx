@@ -1,6 +1,8 @@
 import React, { useId } from 'react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { LossToggle } from './LossToggle';
 import {
+  choiceClass,
   CUSTOM_STRATEGY_VALUE,
   EXIT_RESULT_OPTIONS,
   SIDE_OPTIONS,
@@ -20,9 +22,6 @@ interface ManualTradeFieldsProps {
   ) => void;
 }
 
-const inputBaseClass =
-  'w-full bg-[#0D131F] border rounded-lg px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-1 disabled:opacity-60';
-
 export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
   values,
   strategyOptions,
@@ -39,20 +38,15 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
   const customStrategyId = useId();
   const resultLabelId = useId();
 
-  const fieldBorder = (hasError?: string) =>
-    hasError
-      ? 'border-rose-500/60 focus:border-rose-500 focus:ring-rose-500'
-      : 'border-[#1E2638] focus:border-indigo-500 focus:ring-indigo-500';
-
   const isCustomStrategy = values.strategy === CUSTOM_STRATEGY_VALUE;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Row 1: Symbol & Side */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label htmlFor={symbolId} className="block text-xs font-medium text-slate-300 mb-1">
-            Symbol <span className="text-rose-400">*</span>
+          <label htmlFor={symbolId} className="block mb-1.5 text-sm font-medium text-ink">
+            Symbol
           </label>
           <input
             ref={symbolInputRef}
@@ -63,23 +57,23 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
             maxLength={50}
             value={values.symbol}
             onChange={(e) => onChange('symbol', e.target.value)}
-            placeholder="e.g. XAUUSD, BTCUSD"
+            placeholder="e.g. RELIANCE"
             disabled={disabled}
             required
             aria-invalid={Boolean(errors.symbol)}
             aria-describedby={errors.symbol ? `${symbolId}-err` : undefined}
-            className={`${inputBaseClass} ${fieldBorder(errors.symbol)} uppercase`}
+            className="field uppercase placeholder:normal-case"
           />
           {errors.symbol && (
-            <p id={`${symbolId}-err`} className="mt-1 text-[11px] text-rose-400">
+            <p id={`${symbolId}-err`} className="mt-1 text-xs text-loss">
               {errors.symbol}
             </p>
           )}
         </div>
 
         <div>
-          <span id={sideLabelId} className="block text-xs font-medium text-slate-300 mb-1">
-            Side <span className="text-rose-400">*</span>
+          <span id={sideLabelId} className="block mb-1.5 text-sm font-medium text-ink">
+            Side
           </span>
           <div
             role="group"
@@ -88,10 +82,6 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
           >
             {SIDE_OPTIONS.map((opt) => {
               const selected = values.tradeType === opt.value;
-              const activeClass =
-                opt.value === 'BUY'
-                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
-                  : 'bg-purple-500/20 border-purple-500/50 text-purple-300';
               return (
                 <button
                   key={opt.value}
@@ -99,16 +89,12 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
                   disabled={disabled}
                   aria-pressed={selected}
                   onClick={() => onChange('tradeType', opt.value)}
-                  className={`flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60 ${
-                    selected
-                      ? activeClass
-                      : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                  }`}
+                  className={choiceClass(selected)}
                 >
                   {opt.value === 'BUY' ? (
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
                   ) : (
-                    <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowDownRight className="size-4" aria-hidden="true" />
                   )}
                   <span>{opt.label}</span>
                 </button>
@@ -116,7 +102,7 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
             })}
           </div>
           {errors.tradeType && (
-            <p className="mt-1 text-[11px] text-rose-400">{errors.tradeType}</p>
+            <p className="mt-1 text-xs text-loss">{errors.tradeType}</p>
           )}
         </div>
       </div>
@@ -124,8 +110,8 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
       {/* Row 2: Lots & Net P&L (₹) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label htmlFor={quantityId} className="block text-xs font-medium text-slate-300 mb-1">
-            Lots <span className="text-rose-400">*</span>
+          <label htmlFor={quantityId} className="block mb-1.5 text-sm font-medium text-ink">
+            Lots
           </label>
           <input
             id={quantityId}
@@ -140,45 +126,52 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
             required
             aria-invalid={Boolean(errors.quantity)}
             aria-describedby={errors.quantity ? `${quantityId}-err` : `${quantityId}-hint`}
-            className={`${inputBaseClass} ${fieldBorder(errors.quantity)} font-mono`}
+            className="field num"
           />
           {errors.quantity ? (
-            <p id={`${quantityId}-err`} className="mt-1 text-[11px] text-rose-400">
+            <p id={`${quantityId}-err`} className="mt-1 text-xs text-loss">
               {errors.quantity}
             </p>
           ) : (
-            <p id={`${quantityId}-hint`} className="mt-0.5 text-[10px] text-slate-500">
-              Positive, up to 4 decimals
+            <p id={`${quantityId}-hint`} className="mt-0.5 text-xs text-muted">
+              Up to 4 decimals
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor={pnlId} className="block text-xs font-medium text-slate-300 mb-1">
-            Net P&amp;L (₹) <span className="text-rose-400">*</span>
+          <label htmlFor={pnlId} className="block mb-1.5 text-sm font-medium text-ink">
+            Net P&amp;L (₹)
           </label>
-          <input
-            id={pnlId}
-            name="net_pnl"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={values.netPnl}
-            onChange={(e) => onChange('netPnl', e.target.value)}
-            placeholder="e.g. 1250.50 or -450.00"
-            disabled={disabled}
-            required
-            aria-invalid={Boolean(errors.netPnl)}
-            aria-describedby={errors.netPnl ? `${pnlId}-err` : `${pnlId}-hint`}
-            className={`${inputBaseClass} ${fieldBorder(errors.netPnl)} font-mono`}
-          />
+          <div className="relative">
+            <input
+              id={pnlId}
+              name="net_pnl"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={values.netPnl}
+              onChange={(e) => onChange('netPnl', e.target.value)}
+              placeholder="e.g. 1250.50"
+              disabled={disabled}
+              required
+              aria-invalid={Boolean(errors.netPnl)}
+              aria-describedby={errors.netPnl ? `${pnlId}-err` : `${pnlId}-hint`}
+              className="field num pr-20"
+            />
+            <LossToggle
+              value={values.netPnl}
+              disabled={disabled}
+              onChange={(value) => onChange('netPnl', value)}
+            />
+          </div>
           {errors.netPnl ? (
-            <p id={`${pnlId}-err`} className="mt-1 text-[11px] text-rose-400">
+            <p id={`${pnlId}-err`} className="mt-1 text-xs text-loss">
               {errors.netPnl}
             </p>
           ) : (
-            <p id={`${pnlId}-hint`} className="mt-0.5 text-[10px] text-slate-500">
-              Signed, up to 2 decimals. Sign is kept as entered.
+            <p id={`${pnlId}-hint`} className="mt-0.5 text-xs text-muted">
+              Tap Loss for a losing trade
             </p>
           )}
         </div>
@@ -186,8 +179,8 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
 
       {/* Row 3: Strategy */}
       <div>
-        <label htmlFor={strategyId} className="block text-xs font-medium text-slate-300 mb-1">
-          Strategy <span className="text-rose-400">*</span>
+        <label htmlFor={strategyId} className="block mb-1.5 text-sm font-medium text-ink">
+          Strategy
         </label>
         <select
           id={strategyId}
@@ -198,7 +191,7 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
           required
           aria-invalid={Boolean(errors.strategy && !isCustomStrategy)}
           aria-describedby={errors.strategy && !isCustomStrategy ? `${strategyId}-err` : undefined}
-          className={`${inputBaseClass} ${fieldBorder(errors.strategy)}`}
+          className="field"
         >
           {strategyOptions.map((option) => (
             <option key={option} value={option}>
@@ -226,13 +219,13 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
               required
               aria-invalid={Boolean(errors.strategy)}
               aria-describedby={errors.strategy ? `${strategyId}-err` : undefined}
-              className={`${inputBaseClass} ${fieldBorder(errors.strategy)}`}
+              className="field"
             />
           </div>
         )}
 
         {errors.strategy && (
-          <p id={`${strategyId}-err`} className="mt-1 text-[11px] text-rose-400">
+          <p id={`${strategyId}-err`} className="mt-1 text-xs text-loss">
             {errors.strategy}
           </p>
         )}
@@ -240,8 +233,8 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
 
       {/* Row 4: Result */}
       <div>
-        <span id={resultLabelId} className="block text-xs font-medium text-slate-300 mb-1">
-          Result <span className="text-rose-400">*</span>
+        <span id={resultLabelId} className="block mb-1.5 text-sm font-medium text-ink">
+          Result
         </span>
         <div
           role="group"
@@ -250,16 +243,6 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
         >
           {EXIT_RESULT_OPTIONS.map((opt) => {
             const selected = values.result === opt.value;
-            let activeStyle = 'bg-slate-700/40 border-slate-400 text-slate-100';
-            if (opt.value === 'TP') {
-              activeStyle = 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300';
-            } else if (opt.value === 'SL') {
-              activeStyle = 'bg-rose-500/20 border-rose-500/50 text-rose-300';
-            } else if (opt.value === 'TRAILING_SL') {
-              activeStyle = 'bg-amber-500/20 border-amber-500/50 text-amber-300';
-            } else if (opt.value === 'MANUAL_CLOSE') {
-              activeStyle = 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200';
-            }
             return (
               <button
                 key={opt.value}
@@ -267,11 +250,7 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
                 disabled={disabled}
                 aria-pressed={selected}
                 onClick={() => onChange('result', opt.value)}
-                className={`px-2 py-1.5 rounded-lg border text-xs font-medium transition text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60 ${
-                  selected
-                    ? activeStyle
-                    : 'bg-[#0D131F] border-[#1E2638] text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                }`}
+                className={choiceClass(selected)}
               >
                 {opt.label}
               </button>
@@ -279,7 +258,7 @@ export const ManualTradeFields: React.FC<ManualTradeFieldsProps> = ({
           })}
         </div>
         {errors.result && (
-          <p className="mt-1 text-[11px] text-rose-400">{errors.result}</p>
+          <p className="mt-1 text-xs text-loss">{errors.result}</p>
         )}
       </div>
     </div>

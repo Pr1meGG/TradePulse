@@ -86,7 +86,7 @@ describe('ImportsView - P2 Import Rollback & Deletion', () => {
     vi.mocked(importsApi.previewImport).mockReturnValueOnce(pendingPreview);
 
     const { container } = renderView();
-    const file = new File(['synthetic'], 'synthetic-trades.csv', { type: 'text/csv' });
+    const file = new File(['trades'], 'trades.csv', { type: 'text/csv' });
     const input = container.querySelector('input[type="file"]');
     expect(input).toBeInTheDocument();
     fireEvent.change(input!, { target: { files: [file] } });
@@ -196,7 +196,7 @@ describe('ImportsView - P2 Import Rollback & Deletion', () => {
     await waitFor(() => {
       expect(importsApi.deleteImportBatch).toHaveBeenCalledWith('batch-100', 'acc-1');
       const toasts = useToastStore.getState().toasts;
-      expect(toasts.some((t) => t.title === 'Rollback Failed')).toBe(true);
+      expect(toasts.some((t) => t.title === 'Import not undone')).toBe(true);
     });
   });
 
@@ -243,9 +243,9 @@ describe('ImportsView - P2 Import Rollback & Deletion', () => {
 
     await waitFor(() => {
       const toasts = useToastStore.getState().toasts;
-      const successToast = toasts.find((t) => t.title === 'Import Rolled Back');
+      const successToast = toasts.find((t) => t.title === 'Import undone');
       expect(successToast).toBeDefined();
-      expect(successToast?.description).toContain('135 trades were permanently removed');
+      expect(successToast?.description).toContain('135 trades were removed');
     });
   });
 });

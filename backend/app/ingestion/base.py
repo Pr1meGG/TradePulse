@@ -24,6 +24,8 @@ class NormalizedTradeCandidate:
     net_pnl: float | None
     swap: float | None = None
     notes: str | None = None
+    result: str | None = None  # One of EXIT_RESULTS, when the file says how it ended
+    strategy: str | None = None
     pnl_percentage: float | None = None
     pips: float | None = None
     raw_payload: dict[str, Any] = field(default_factory=dict)

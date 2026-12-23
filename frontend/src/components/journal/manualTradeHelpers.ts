@@ -49,6 +49,12 @@ export const INITIAL_MANUAL_TRADE_VALUES: ManualTradeFormValues = {
   result: '',
 };
 
+/** Turns a typed amount into a loss, or back into a profit. */
+export function flipSign(value: string): string {
+  const amount = value.trim();
+  return amount.startsWith('-') ? amount.slice(1) : `-${amount.replace(/^\+/, '')}`;
+}
+
 export function isExitResult(value: string | null | undefined): value is ExitResult {
   return Boolean(value && EXIT_RESULT_SET.has(value));
 }
@@ -82,7 +88,7 @@ export function buildStrategyOptions(
 
   add(GUARANTEED_STRATEGY);
   for (const s of savedStrategies) add(s);
-  for (const tag of accountTags) add(tag.name);
+  for (const tag of accountTags) if (tag.kind !== 'HABIT') add(tag.name);
   add(currentStrategy);
 
   const rest = Array.from(seen.entries())
@@ -203,13 +209,6 @@ export function validateManualTradeForm(values: ManualTradeFormValues): {
   };
 }
 
-export function toDateTimeLocalInput(value: string | null | undefined): string {
-  if (!value) return '';
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return '';
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
 export function extractApiErrorMessage(err: unknown, fallback: string): string {
   if (typeof err === 'string' && err.trim()) return err;
   if (err && typeof err === 'object') {
@@ -242,3 +241,11 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/** Look of one option in a pick-one button group. */
+export const choiceClass = (selected: boolean) =>
+  `flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-[background-color,color,scale] duration-200 ease-spring active:scale-[0.97] disabled:opacity-60 ${
+    selected
+      ? 'bg-accent text-white shadow-(--button-shadow)'
+      : 'ring-panel bg-fill text-ink hover:bg-fill-hover'
+  }`;

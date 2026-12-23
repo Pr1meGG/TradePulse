@@ -4,11 +4,13 @@ import { Badge } from '../ui/Badge';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { formatDateTime } from '../../utils/formatters';
-import { History, FileSpreadsheet, CheckCircle2, XCircle, Clock, Trash2 } from 'lucide-react';
+import { Undo2 } from 'lucide-react';
 
 interface ImportHistoryTableProps {
   batches: ImportBatch[];
   isLoading?: boolean;
+  onRetry?: () => void;
+  isError?: boolean;
   onDeleteBatch?: (batch: ImportBatch) => void;
   deletingBatchId?: string | null;
 }
@@ -16,108 +18,103 @@ interface ImportHistoryTableProps {
 export const ImportHistoryTable: React.FC<ImportHistoryTableProps> = ({
   batches,
   isLoading = false,
+  isError = false,
+  onRetry,
   onDeleteBatch,
   deletingBatchId,
 }) => {
   return (
-    <Card>
+    <Card className="panel panel-hug">
       <CardHeader
-        title="Import History & Audit Log"
-        subtitle="Chronological audit trail of all ingestion batches"
-        icon={<History className="w-4 h-4" />}
+        title="Import history"
+        subtitle="Undo an import to remove every trade it added"
       />
 
       {isLoading ? (
-        <div className="py-12 text-center text-xs text-slate-500">Loading import batches...</div>
+        <div className="py-8 text-sm text-muted">Loading imports...</div>
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 py-4 text-sm text-muted">
+          Your imports could not be loaded.
+          <Button size="sm" onClick={onRetry}>Try again</Button>
+        </div>
       ) : batches.length === 0 ? (
-        <div className="py-12 text-center text-xs text-slate-500">
-          No import batches recorded yet for this account.
+        <div className="py-4 text-sm text-muted">
+          No files imported into this book yet.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-[#1E2638] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                <th className="py-2.5 px-3">Filename</th>
-                <th className="py-2.5 px-3">Parser</th>
-                <th className="py-2.5 px-3 text-right">Total</th>
-                <th className="py-2.5 px-3 text-right">Valid</th>
-                <th className="py-2.5 px-3 text-right">Duplicates</th>
-                <th className="py-2.5 px-3 text-right">Invalid</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3">Date</th>
-                {onDeleteBatch && <th className="py-2.5 px-3 text-right">Actions</th>}
+        <div className="panel-body overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-surface">
+              <tr className="border-b border-rule text-xs text-muted">
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0">Filename</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0">Parser</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0 text-right">Total</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0 text-right">Valid</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0 text-right">Duplicates</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0 text-right">Invalid</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0">Status</th>
+                <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0">Date</th>
+                {onDeleteBatch && <th scope="col" className="whitespace-nowrap py-2 px-3 font-medium first:pl-0 last:pr-0 text-right">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1E2638]/50 font-mono">
+            <tbody className="divide-y divide-rule num">
               {batches.map((batch) => {
                 const isCommitted = batch.status === 'COMMITTED';
                 const isFailed = batch.status === 'FAILED';
                 const isCurrentDeleting = deletingBatchId === batch.id;
 
                 return (
-                  <tr key={batch.id} className="hover:bg-[#161D2E]/60 text-slate-300">
-                    <td className="py-2.5 px-3 font-sans font-medium text-slate-200 flex items-center gap-2">
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-400" />
-                      <span className="truncate max-w-xs">{batch.filename}</span>
+                  <tr key={batch.id} className="hover:bg-hover text-ink-2">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 font-medium text-ink">
+                      <span className="block max-w-xs truncate" title={batch.filename}>{batch.filename}</span>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-muted num text-xs">
                       {batch.parser_type}
                       {batch.file_hash && (
                         <span
-                          className="block text-[10px] text-slate-500 font-mono"
+                          className="block text-xs text-muted num"
                           title={`File hash ${batch.file_hash}`}
                         >
                           #{batch.file_hash.slice(0, 8)}
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-200">{batch.total_rows}</td>
-                    <td className="py-2.5 px-3 text-right text-emerald-400 font-semibold">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-right text-ink">{batch.total_rows}</td>
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-right font-semibold text-ink">
                       {batch.valid_rows}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-amber-400">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-right">
                       {batch.duplicate_rows}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-rose-400">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-right">
                       {batch.invalid_rows}
                     </td>
-                    <td className="py-2.5 px-3 font-sans">
-                      <Badge
-                        variant={isCommitted ? 'green' : isFailed ? 'red' : 'yellow'}
-                        size="sm"
-                      >
-                        {isCommitted ? (
-                          <CheckCircle2 className="w-3 h-3" />
-                        ) : isFailed ? (
-                          <XCircle className="w-3 h-3" />
-                        ) : (
-                          <Clock className="w-3 h-3" />
-                        )}
-                        <span>{batch.status}</span>
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0">
+                      <Badge variant={isCommitted ? 'neutral' : isFailed ? 'loss' : 'warn'}>
+                        {isCommitted ? 'Imported' : isFailed ? 'Failed' : 'Not confirmed'}
                       </Badge>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-400 text-[11px] font-sans whitespace-nowrap">
+                    <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-muted text-xs whitespace-nowrap">
                       {isCommitted ? (
                         <span title={`Committed ${formatDateTime(batch.committed_at!)}`}>
                           {formatDateTime(batch.committed_at!)}
                         </span>
                       ) : (
-                        <span title={`Previewed ${formatDateTime(batch.created_at)} — not yet committed`}>
+                        <span title={`Previewed ${formatDateTime(batch.created_at)}, not imported yet`}>
                           {formatDateTime(batch.created_at)}
                         </span>
                       )}
                     </td>
                     {onDeleteBatch && (
-                      <td className="py-2.5 px-3 text-right font-sans">
+                      <td className="py-2.5 px-3 first:pl-0 last:pr-0 text-right">
                         <Button
-                          variant="danger"
+                          variant="ghost"
                           size="sm"
                           onClick={() => onDeleteBatch(batch)}
                           disabled={isCurrentDeleting}
                           isLoading={isCurrentDeleting}
                           aria-label={`Undo import ${batch.filename}`}
-                          leftIcon={<Trash2 className="w-3 h-3" />}
+                          leftIcon={<Undo2 className="size-4" aria-hidden="true" />}
                         >
                           Undo Import
                         </Button>
