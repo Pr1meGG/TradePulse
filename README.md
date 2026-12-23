@@ -2,6 +2,8 @@
 
 TradePulse is a trading journal for reviewing closed trades. I built it for a trader friend who wanted to log the first 100 trades by hand and see which strategies worked, how losses accumulated, and what changed over time.
 
+**[Try the live demo](https://tradepulse-demo.vercel.app)**. It holds made-up trades and is read only, so nothing you do there is saved.
+
 ## From a trade to a result
 
 - Log a trade with its strategy, exit reason and notes, or import a supported MT4/MT5 CSV or XLSX statement.
@@ -64,7 +66,7 @@ To restore, stop the API, move `tradepulse.db` and any `tradepulse.db-wal` and `
 
 ## Put it online
 
-One codebase runs as a public demo with made-up trades, or as a private journal behind a login. [The Vercel guide](docs/deploy-vercel.md) covers both.
+One codebase runs as a [public demo](https://tradepulse-demo.vercel.app) with made-up trades, or as a private journal behind a login. [The Vercel guide](docs/deploy-vercel.md) covers both.
 
 ## Share it for a while
 

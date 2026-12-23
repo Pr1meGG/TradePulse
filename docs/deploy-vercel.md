@@ -7,7 +7,7 @@ Two projects from the same repository:
 | Demo, for a portfolio | `demo` | None. Made-up trades, read only | Anyone |
 | Private journal | `private` | Its own Postgres | One person, after signing in |
 
-`vercel.json` uses [Vercel Services](https://vercel.com/docs/services), which is in beta. It serves the page and the API from one address. Nothing here has been deployed yet, so check a preview deployment first.
+`vercel.json` uses [Vercel Services](https://vercel.com/docs/services), which is in beta. It serves the page and the API from one address. The [demo](https://tradepulse-demo.vercel.app) runs this way. The private journal has not been deployed yet, so check it with a preview deployment first.
 
 ## Demo
 
