@@ -49,6 +49,12 @@ export const INITIAL_MANUAL_TRADE_VALUES: ManualTradeFormValues = {
   result: '',
 };
 
+/** Turns a typed amount into a loss, or back into a profit. */
+export function flipSign(value: string): string {
+  const amount = value.trim();
+  return amount.startsWith('-') ? amount.slice(1) : `-${amount.replace(/^\+/, '')}`;
+}
+
 export function isExitResult(value: string | null | undefined): value is ExitResult {
   return Boolean(value && EXIT_RESULT_SET.has(value));
 }
@@ -242,3 +248,11 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/** Look of one option in a pick-one button group. */
+export const choiceClass = (selected: boolean) =>
+  `flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-[background-color,color,scale] duration-200 ease-spring active:scale-[0.97] disabled:opacity-60 ${
+    selected
+      ? 'bg-accent text-white shadow-(--button-shadow)'
+      : 'bg-fill text-ink hover:bg-fill-hover'
+  }`;

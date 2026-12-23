@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import type { ImportCommitResponse, ImportPreviewResponse } from '../../types/import';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { Notice } from '../ui/Notice';
+import { pnlTone } from '../ui/Pnl';
 import { formatCurrency, formatDateTime } from '../../utils/formatters';
 
 interface IngestionPreviewModalProps {
@@ -15,6 +17,13 @@ interface IngestionPreviewModalProps {
   onConfirm: () => void;
   onClose: () => void;
 }
+
+const Count: React.FC<{ label: string; value: number; strong?: boolean }> = ({ label, value, strong }) => (
+  <div>
+    <dt className="text-sm text-muted">{label}</dt>
+    <dd className={`num text-3xl leading-tight text-ink ${strong ? 'font-bold' : 'font-medium'}`}>{value}</dd>
+  </div>
+);
 
 export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
   preview,
@@ -51,15 +60,15 @@ export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {result ? (
-            <Button variant="primary" className="min-h-10" onClick={onClose}>Upload another file</Button>
+            <Button variant="primary" onClick={onClose}>Upload another file</Button>
           ) : (
             <>
-              <Button variant="outline" className="min-h-10" onClick={onClose} disabled={isCommitting}>
+              <Button variant="outline" onClick={onClose} disabled={isCommitting}>
                 Cancel
               </Button>
               <Button
                 variant="primary"
-                className="min-h-10"
+               
                 onClick={onConfirm}
                 disabled={!hasNewValidTrades}
                 isLoading={isCommitting}
@@ -75,103 +84,79 @@ export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
         </div>
       }
     >
-      <div className="space-y-4 text-sm text-slate-300">
-        <ol aria-label="Import steps" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+      <div className="space-y-4 text-sm text-ink-2">
+        <ol aria-label="Import steps" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
           {['Upload', 'Review', 'Confirm'].map((step, index) => (
             <li
               key={step}
               aria-current={step === currentStep ? 'step' : undefined}
-              className={step === currentStep ? 'font-semibold text-blue-300' : undefined}
+              className={step === currentStep ? 'font-semibold text-link' : undefined}
             >
               {index + 1}. {step}
             </li>
           ))}
         </ol>
 
-        <dl className="grid gap-1 text-xs sm:grid-cols-2">
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <div className="min-w-0">
-            <dt className="text-slate-400">Target account</dt>
-            <dd className="break-words font-semibold text-slate-100">{accountName || 'Selected account'}</dd>
+            <dt className="text-muted">Saving to</dt>
+            <dd className="break-words font-semibold text-ink">{accountName || 'Selected account'}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-slate-400">Broker source timezone</dt>
-            <dd className="break-words font-semibold text-slate-100">{sourceTimezone || 'Unavailable'}</dd>
+            <dt className="text-muted">File timezone</dt>
+            <dd className="break-words font-semibold text-ink">{sourceTimezone || 'Unavailable'}</dd>
           </div>
         </dl>
 
         {result ? (
           <section className="space-y-3">
-            <h3 ref={resultHeadingRef} tabIndex={-1} className="font-semibold text-slate-100 focus:outline-none">
+            <h3 ref={resultHeadingRef} tabIndex={-1} className="font-semibold text-ink">
               {result.status === 'COMMITTED' ? 'Import complete' : 'Import failed'}
             </h3>
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-                <dt className="text-xs text-emerald-300">Imported</dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums text-emerald-200">{result.imported_count}</dd>
-              </div>
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                <dt className="text-xs text-amber-300">Duplicates skipped</dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums text-amber-200">{result.skipped_duplicate_count}</dd>
-              </div>
-              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
-                <dt className="text-xs text-rose-300">Failed rows</dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums text-rose-200">{result.failed_count}</dd>
-              </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-rule py-4 sm:grid-cols-3">
+              <Count label="Imported" value={result.imported_count} strong />
+              <Count label="Duplicates skipped" value={result.skipped_duplicate_count} />
+              <Count label="Failed rows" value={result.failed_count} />
             </dl>
           </section>
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-                <dt className="text-xs font-semibold text-emerald-300">Valid trades</dt>
-                <dd className="mt-1 text-3xl font-bold tabular-nums text-emerald-200">{preview.valid_rows}</dd>
-              </div>
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                <dt className="text-xs text-amber-300">Duplicate rows</dt>
-                <dd className="mt-2 text-xl font-semibold tabular-nums text-amber-200">{preview.duplicate_rows}</dd>
-              </div>
-              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
-                <dt className="text-xs text-rose-300">Invalid rows</dt>
-                <dd className="mt-2 text-xl font-semibold tabular-nums text-rose-200">{preview.invalid_rows}</dd>
-              </div>
-              <div className="rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3">
-                <dt className="text-xs text-slate-400">Total rows</dt>
-                <dd className="mt-2 text-xl font-semibold tabular-nums text-slate-100">{preview.total_rows}</dd>
-              </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-rule py-4 sm:grid-cols-4">
+              <Count label="Valid trades" value={preview.valid_rows} strong />
+              <Count label="Duplicate rows" value={preview.duplicate_rows} />
+              <Count label="Invalid rows" value={preview.invalid_rows} />
+              <Count label="Total rows" value={preview.total_rows} />
             </dl>
 
             {isAllDuplicates ? (
-              <div className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                <h3 className="font-semibold">All trades already imported</h3>
+              <Notice tone="warn" title="All trades already imported">
                 <p>All {preview.total_rows} trade tickets in this file are already saved in this account.</p>
-              </div>
+              </Notice>
             ) : !hasNewValidTrades && (
-              <p className="rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3 text-xs text-slate-200">
+              <p className="text-sm text-ink">
                 {preview.total_rows === 0 ? 'This file contains no trade rows.' : 'This file contains no new valid trades.'}
               </p>
             )}
 
-            <p className="text-xs leading-relaxed text-slate-400">
-              Duplicate tickets already exist in this account. Invalid rows failed validation.
-              The importer skips duplicate and invalid rows.
+            <p className="text-sm text-muted">
+              Duplicate and invalid rows are skipped. Only the valid trades are saved.
             </p>
 
             {preview.warnings.length > 0 && (
-              <section className="space-y-1 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-slate-300">
-                <h3 className="font-semibold text-blue-200">Parser notices</h3>
+              <Notice tone="info" title="Notes about this file">
                 <ul className="list-disc space-y-1 break-words pl-4">
                   {preview.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
                 </ul>
-              </section>
+              </Notice>
             )}
 
             {preview.sample_errors.length > 0 && (
-              <section className="space-y-1 rounded-lg border border-[#1E2638] bg-[#0A0E17] p-3 text-xs">
-                <h3 className="font-semibold text-slate-100">Sample row issues</h3>
-                <p className="text-slate-400">Examples of issues reported during preview, including duplicate tickets and validation errors.</p>
+              <section className="space-y-1 text-sm">
+                <h3 className="font-semibold text-ink">Rows with problems</h3>
+                <p className="text-muted">A sample of the duplicate and invalid rows.</p>
                 <ul className="list-disc space-y-1 break-words pl-4">
                   {preview.sample_errors.map((issue, index) => (
-                    <li key={index}><span className="font-semibold">Row {issue.row}</span> · {issue.error}</li>
+                    <li key={index}><span className="font-semibold">Row {issue.row}</span>: {issue.error}</li>
                   ))}
                 </ul>
               </section>
@@ -179,18 +164,18 @@ export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
 
             {sampleTrades.length > 0 && (
               <section className="space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
-                  <h3 className="font-semibold text-slate-100">Sample valid trades ({sampleTrades.length} shown)</h3>
-                  <span className="break-words text-slate-400">{preview.parser_type}</span>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+                  <h3 className="font-semibold text-ink">Sample valid trades ({sampleTrades.length} shown)</h3>
+                  <span className="break-words text-muted">{preview.parser_type}</span>
                 </div>
                 <div
                   tabIndex={0}
                   role="region"
                   aria-label="Sample valid trades"
-                  className="max-h-56 overflow-auto rounded-lg border border-[#1E2638] bg-[#0A0E17] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-400"
+                  className="max-h-56 overflow-auto rounded-lg border border-rule"
                 >
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead className="sticky top-0 bg-[#161D2E] text-slate-300">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead className="sticky top-0 bg-hover text-xs text-ink-2">
                       <tr>
                         <th scope="col" className="px-3 py-2">Ticket</th>
                         <th scope="col" className="px-3 py-2">Symbol</th>
@@ -200,15 +185,15 @@ export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
                         <th scope="col" className="px-3 py-2 text-right whitespace-nowrap">Net P&amp;L</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E2638] tabular-nums">
+                    <tbody className="divide-y divide-rule num">
                       {sampleTrades.map((trade) => (
                         <tr key={trade.row_number}>
                           <td className="px-3 py-2">{trade.ticket}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-100">{trade.symbol}</td>
+                          <td className="px-3 py-2 font-semibold text-ink">{trade.symbol}</td>
                           <td className="px-3 py-2">{trade.trade_type}</td>
                           <td className="px-3 py-2 text-right">{trade.quantity}</td>
                           <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(trade.close_time)}</td>
-                          <td className={`px-3 py-2 text-right font-semibold ${trade.net_pnl > 0 ? 'text-emerald-300' : trade.net_pnl < 0 ? 'text-rose-300' : 'text-slate-300'}`}>
+                          <td className={`px-3 py-2 text-right font-semibold ${pnlTone(trade.net_pnl)}`}>
                             {formatCurrency(trade.net_pnl, currency, true)}
                           </td>
                         </tr>
@@ -219,8 +204,8 @@ export const IngestionPreviewModal: React.FC<IngestionPreviewModalProps> = ({
               </section>
             )}
             {hasNewValidTrades && (
-              <p className="break-words text-xs text-slate-400">
-                Confirm to import the valid trades into <strong className="text-slate-200">{accountName || 'the selected account'}</strong>.
+              <p className="break-words text-sm text-muted">
+                Confirm to import the valid trades into <strong className="text-ink">{accountName || 'the selected account'}</strong>.
               </p>
             )}
             {isCommitting && <p role="status" className="sr-only">Importing trades into {accountName || 'the selected account'}.</p>}

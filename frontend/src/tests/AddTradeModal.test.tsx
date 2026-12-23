@@ -251,6 +251,23 @@ describe('AddTradeModal Component', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['analytics'] });
   });
 
+  it('sends the optional note with the trade and clears it for the next one', async () => {
+    vi.mocked(tradesApi.createManualTrade).mockResolvedValue(makeManualTradeResponse());
+    renderComponent();
+    fillSixFields();
+
+    const note = screen.getByLabelText(/^Note/);
+    fireEvent.change(note, { target: { value: '  Entered late, news at 2:30  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save & add next/i }));
+
+    await waitFor(() => {
+      expect(tradesApi.createManualTrade).toHaveBeenCalledWith(
+        expect.objectContaining({ logic: 'Entered late, news at 2:30' })
+      );
+    });
+    await waitFor(() => expect(note).toHaveValue(''));
+  });
+
   it('preserves signed Net P&L as entered for opposite signs and zero without flipping', async () => {
     vi.mocked(tradesApi.createManualTrade).mockResolvedValue(
       makeManualTradeResponse({ result: 'SL', net_pnl: 120.5 })
@@ -422,6 +439,20 @@ describe('AddTradeModal Component', () => {
       expect(tradesApi.createManualTrade).toHaveBeenCalledTimes(2);
       expect(useAccountStore.getState().isAddTradeModalOpen).toBe(false);
     });
+  });
+
+  it('turns an amount into a loss without needing a minus key', () => {
+    renderComponent();
+    const pnl = screen.getByLabelText(/Net P&L/i);
+    const loss = screen.getByRole('button', { name: 'Mark as a loss' });
+
+    fireEvent.change(pnl, { target: { value: '450' } });
+    fireEvent.click(loss);
+    expect(pnl).toHaveValue('-450');
+    expect(loss).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(loss);
+    expect(pnl).toHaveValue('450');
   });
 
   it('shows validation errors and preserves entered values when API submission fails', async () => {

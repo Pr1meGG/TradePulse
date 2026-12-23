@@ -1,15 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useAccountStore } from './stores/useAccountStore';
 import { accountsApi } from './api/accountsApi';
 import { AppLayout } from './components/layout/AppLayout';
 import type { NavDestination, NavNavigateOptions } from './components/layout/navigation';
-import { DashboardView } from './views/DashboardView';
-import { TradesView } from './views/TradesView';
-import { ImportsView } from './views/ImportsView';
-import { AnalyticsView } from './views/AnalyticsView';
-import { TagsView } from './views/TagsView';
-import { SettingsView } from './views/SettingsView';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { Skeleton } from './components/ui/Skeleton';
+import { useToastStore } from './stores/useToastStore';
+import { usePreferencesStore } from './stores/usePreferencesStore';
+import type { LedgerFilter } from './types/trade';
+import { zonedDayRange } from './utils/formatters';
+
+// Each screen loads the first time it is opened.
+const DashboardView = lazy(() =>
+  import('./views/DashboardView').then((module) => ({ default: module.DashboardView }))
+);
+const TradesView = lazy(() =>
+  import('./views/TradesView').then((module) => ({ default: module.TradesView }))
+);
+const ImportsView = lazy(() =>
+  import('./views/ImportsView').then((module) => ({ default: module.ImportsView }))
+);
+const AnalyticsView = lazy(() =>
+  import('./views/AnalyticsView').then((module) => ({ default: module.AnalyticsView }))
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((module) => ({ default: module.SettingsView }))
+);
+const QuickJump = lazy(() => import('./components/layout/QuickJump'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,16 +42,30 @@ const queryClient = new QueryClient({
 const AppContent: React.FC = () => {
   const [activeDestination, setActiveDestination] = useState<NavDestination>('dashboard');
   const [overviewResetKey, setOverviewResetKey] = useState(0);
-  const [recentTradesResetKey, setRecentTradesResetKey] = useState(0);
   const [selectedTrade, setSelectedTrade] = useState<{
     accountId: string;
     tradeId: string;
   } | null>(null);
+  const [ledgerRequest, setLedgerRequest] = useState<LedgerFilter | null>(null);
 
-  const { selectedAccountId, setSelectedAccountId } = useAccountStore();
+  const { selectedAccountId, setSelectedAccountId, isQuickJumpOpen, setQuickJumpOpen } =
+    useAccountStore();
+  // The formatters read this switch, so every screen redraws when it changes.
+  usePreferencesStore((state) => state.hideAmounts);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      // Never on top of a form or drawer that is already open.
+      if (!document.querySelector('[role="dialog"]')) setQuickJumpOpen(true);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [setQuickJumpOpen]);
 
   // Fetch accounts list and auto-select initial account if none selected
-  const { data: accounts = [] } = useQuery({
+  const { data: accounts = [], isSuccess: hasLoadedAccounts } = useQuery({
     queryKey: ['accounts'],
     queryFn: () => accountsApi.getAccounts(),
   });
@@ -43,8 +75,11 @@ const AppContent: React.FC = () => {
       if (!selectedAccountId || !accounts.some((a) => a.id === selectedAccountId)) {
         setSelectedAccountId(accounts[0].id);
       }
+    } else if (hasLoadedAccounts && selectedAccountId) {
+      // The remembered book is gone and there is no other.
+      setSelectedAccountId(null);
     }
-  }, [accounts, selectedAccountId, setSelectedAccountId]);
+  }, [accounts, hasLoadedAccounts, selectedAccountId, setSelectedAccountId]);
 
   const selectedTradeId =
     selectedTrade && selectedAccountId && selectedTrade.accountId === selectedAccountId
@@ -64,10 +99,6 @@ const AppContent: React.FC = () => {
       destination === 'trades' ||
       destination === 'analytics' ||
       destination === 'imports' ||
-      destination === 'performance' ||
-      destination === 'distribution' ||
-      destination === 'recent-trades' ||
-      destination === 'strategies' ||
       destination === 'tags' ||
       destination === 'settings'
     ) {
@@ -81,74 +112,85 @@ const AppContent: React.FC = () => {
       setOverviewResetKey((k) => k + 1);
     }
 
-    if (next === 'recent-trades') {
-      setSelectedTradeId(null);
-      setRecentTradesResetKey((k) => k + 1);
-    }
-
+    setLedgerRequest(null);
     setActiveDestination(next);
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 
+  const openLedger = (filter: LedgerFilter) => {
+    handleNavigate('trades');
+    setLedgerRequest(filter);
+  };
+
+  // The calendar groups by the account's timezone, so the ledger must too.
+  const accountTimezone = accounts.find((a) => a.id === selectedAccountId)?.source_timezone;
+  const ledgerFilter = useMemo(() => {
+    if (!ledgerRequest?.day) return ledgerRequest ?? undefined;
+    const { start, end } = zonedDayRange(ledgerRequest.day, accountTimezone || 'UTC');
+    return { ...ledgerRequest, start_date: start, end_date: end };
+  }, [ledgerRequest, accountTimezone]);
+
   const handleSelectTrade = (tradeId: string | null) => {
     setSelectedTradeId(tradeId);
-    if (tradeId && activeDestination !== 'trades' && activeDestination !== 'recent-trades') {
+    if (tradeId && activeDestination !== 'trades') {
       setActiveDestination('trades');
     }
   };
 
   return (
     <AppLayout activeDestination={activeDestination} onNavigate={handleNavigate}>
+      <ErrorBoundary key={activeDestination}>
+      <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl fit:h-full" />}>
       {activeDestination === 'dashboard' && (
         <DashboardView
           key={`dashboard-overview-${overviewResetKey}`}
           onNavigate={handleNavigate}
           onSelectTrade={handleSelectTrade}
+          onOpenTrades={openLedger}
         />
       )}
-      {(activeDestination === 'trades' || activeDestination === 'recent-trades') && (
+      {activeDestination === 'trades' && (
         <TradesView
-          key={
-            activeDestination === 'recent-trades'
-              ? `trades-recent-${recentTradesResetKey}-${selectedAccountId || ''}`
-              : `trades-ledger-${selectedAccountId || ''}`
-          }
+          key={`trades-ledger-${selectedAccountId || ''}-${ledgerRequest ? JSON.stringify(ledgerRequest) : ''}`}
           selectedTradeId={selectedTradeId}
           onSelectTrade={setSelectedTradeId}
-          preset={activeDestination === 'recent-trades' ? 'recent' : 'ledger'}
+          initialFilter={ledgerFilter}
         />
       )}
       {activeDestination === 'imports' && <ImportsView />}
       {activeDestination === 'analytics' && (
-        <AnalyticsView key="analytics-all" mode="analytics" onNavigate={handleNavigate} />
+        <AnalyticsView onNavigate={handleNavigate} onOpenTrades={openLedger} />
       )}
-      {activeDestination === 'performance' && (
-        <AnalyticsView
-          key="analytics-performance"
-          mode="performance"
-          onNavigate={handleNavigate}
+      {(activeDestination === 'settings' || activeDestination === 'tags') && (
+        <SettingsView
+          key={activeDestination}
+          initialSection={activeDestination === 'tags' ? 'tags' : 'book'}
         />
       )}
-      {activeDestination === 'distribution' && (
-        <AnalyticsView
-          key="analytics-distribution"
-          mode="distribution"
-          onNavigate={handleNavigate}
-        />
+      </Suspense>
+      </ErrorBoundary>
+      {isQuickJumpOpen && (
+        <ErrorBoundary
+          onError={() => {
+            setQuickJumpOpen(false);
+            useToastStore.getState().addToast({
+              title: 'Quick jump could not be opened',
+              description: 'Reload the page and try again.',
+              type: 'error',
+            });
+          }}
+        >
+        <Suspense fallback={null}>
+          <QuickJump
+            onClose={() => setQuickJumpOpen(false)}
+            onNavigate={handleNavigate}
+            onSelectTrade={handleSelectTrade}
+          />
+        </Suspense>
+        </ErrorBoundary>
       )}
-      {activeDestination === 'strategies' && (
-        <AnalyticsView
-          key="analytics-strategies"
-          mode="strategies"
-          onNavigate={handleNavigate}
-        />
-      )}
-      {activeDestination === 'tags' && (
-        <TagsView onBackToSettings={() => handleNavigate('settings')} />
-      )}
-      {activeDestination === 'settings' && <SettingsView onNavigate={handleNavigate} />}
     </AppLayout>
   );
 };

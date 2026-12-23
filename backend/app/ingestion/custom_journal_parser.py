@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from typing import Any
 
 import openpyxl
@@ -8,6 +9,82 @@ import openpyxl
 from app.ingestion.base import BaseTradeParser, NormalizedTradeCandidate, ParseResult
 from app.ingestion.normalizer import ValueNormalizer
 from app.ingestion.validator import RowValidator
+
+_MONTHS = {
+    name: number
+    for number, name in enumerate(
+        "january february march april may june july august september october november "
+        "december".split(),
+        start=1,
+    )
+}
+_WEEKDAYS = {name: i for i, name in enumerate("mon tue wed thu fri sat sun".split())}
+
+# Only words that clearly mean an exit. Others, such as "bep", stay in the notes.
+_RESULT_WORDS = {
+    "target": "TP",
+    "tp": "TP",
+    "sl": "SL",
+    "stop loss": "SL",
+    "trailing sl": "TRAILING_SL",
+    "tsl": "TRAILING_SL",
+    "manual close": "MANUAL_CLOSE",
+}
+
+
+def _text(row: Any, index: int) -> str:
+    value = row[index] if len(row) > index else None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _exit_result(word: str) -> str | None:
+    return _RESULT_WORDS.get(" ".join(word.lower().split()))
+
+
+def _side(*texts: str) -> str | None:
+    """The side named by a cell, or by the first word of a note."""
+    for text in texts:
+        match = re.match(r"(buy|long|sell|short)\b", text.strip(), re.IGNORECASE)
+        if match:
+            return "BUY" if match[1].lower() in ("buy", "long") else "SELL"
+    return None
+
+
+class _JournalCalendar:
+    """Follows the dates of a hand-kept sheet, where most rows give only the day.
+
+    A blank date repeats the row above, or moves on to the weekday the row names.
+    A month name, or a day number lower than the last one, starts a later month.
+    """
+
+    def __init__(self) -> None:
+        self.year: int | None = None
+        self.month = 0
+        self.date: datetime | None = None
+
+    def start_month(self, month: int) -> None:
+        if self.year is not None and month < self.month:
+            self.year += 1
+        self.month = month
+        self.date = None
+
+    def read(self, cell: Any, weekday: int | None) -> datetime | None:
+        if isinstance(cell, datetime):
+            self.year, self.month = cell.year, cell.month
+            self.date = datetime(cell.year, cell.month, cell.day)
+        elif isinstance(cell, (int, float)):
+            if self.year is None:
+                return None
+            if self.date and cell < self.date.day:
+                self.start_month(self.month % 12 + 1)
+            try:
+                self.date = datetime(self.year, self.month, int(cell))
+            except ValueError:
+                return None
+        elif self.date and weekday is not None:
+            self.date += timedelta(days=(weekday - self.date.weekday()) % 7)
+            self.year, self.month = self.date.year, self.date.month
+        return self.date
 
 
 class CustomJournalParser(BaseTradeParser):
@@ -104,86 +181,67 @@ class CustomJournalParser(BaseTradeParser):
                     errors=errors,
                 )
 
-            current_year = 2025
-            current_month = 5
-
-            for sheet in target_sheets:
+            for sheet_index, sheet in enumerate(target_sheets):
+                calendar = _JournalCalendar()
+                previous_date: datetime | None = None
+                same_day = 0
+                odd_rows: list[int] = []
                 for row_idx, row in enumerate(sheet.iter_rows(values_only=True), start=1):
                     if not row or all(v is None for v in row):
                         continue
 
-                    col1 = str(row[0]).strip() if row[0] is not None else ""
-                    month_map = {
-                        "january": 1,
-                        "february": 2,
-                        "march": 3,
-                        "april": 4,
-                        "may": 5,
-                        "june": 6,
-                        "july": 7,
-                        "august": 8,
-                        "september": 9,
-                        "october": 10,
-                        "november": 11,
-                        "december": 12,
-                    }
-                    if col1.lower() in month_map:
-                        current_month = month_map[col1.lower()]
-                        if current_month == 1 and current_month < 5:
-                            current_year = 2026
+                    month = _MONTHS.get(_text(row, 0).lower())
+                    if month:
+                        calendar.start_month(month)
                         continue
+
+                    # Read before looking at P/L: a dated row without one still moves the date on.
+                    weekday = _WEEKDAYS.get(_text(row, 1).lower()[:3])
+                    day = calendar.read(row[0], weekday)
 
                     # Col 5 (index 4) is P/L
                     pnl_val = row[4] if len(row) > 4 else None
-                    if pnl_val is None or not isinstance(pnl_val, (int, float)):
+                    if not isinstance(pnl_val, (int, float)):
                         continue
-
+                    outcome, result_word = _text(row, 2), _text(row, 3)
+                    if pnl_val == 0 and not outcome and not result_word:
+                        continue  # A formula waiting for a trade.
                     pnl = float(pnl_val)
-                    raw_date = row[0]
-                    trade_date: datetime | None = None
 
-                    if isinstance(raw_date, datetime):
-                        trade_date = ValueNormalizer.parse_datetime(raw_date, account_timezone)
-                        if trade_date:
-                            current_year = trade_date.year
-                            current_month = trade_date.month
-                    elif isinstance(raw_date, (int, float)):
-                        day_num = int(raw_date)
-                        try:
-                            trade_date = ValueNormalizer.parse_datetime(
-                                datetime(
-                                    current_year,
-                                    current_month,
-                                    min(max(1, day_num), 28),
-                                    12,
-                                    0,
-                                    0,
-                                ),
-                                account_timezone,
-                            )
-                        except Exception:
-                            trade_date = None
+                    if day and weekday is not None and day.weekday() != weekday:
+                        odd_rows.append(row_idx)
 
-                    if trade_date is None:
-                        trade_date = ValueNormalizer.parse_datetime(
-                            datetime(current_year, current_month, 1, 12, 0, 0),
-                            account_timezone,
+                    # The sheet has no times. Seconds keep a day's trades in their order.
+                    same_day = same_day + 1 if day == previous_date else 0
+                    previous_date = day
+                    trade_date = (
+                        ValueNormalizer.parse_datetime(
+                            day + timedelta(hours=12, seconds=same_day), account_timezone
                         )
-
-                    ticket = f"JRNL_{sheet.title[:4].strip()}_{current_year}_{row_idx:04d}"
-                    raw_dir = (
-                        str(row[2]).strip().lower() if len(row) > 2 and row[2] is not None else ""
+                        if day
+                        else None
                     )
-                    trade_type: str | None = None
-                    if "sell" in raw_dir or "short" in raw_dir:
-                        trade_type = "SELL"
-                    elif "buy" in raw_dir or "long" in raw_dir:
-                        trade_type = "BUY"
-                    symbol = None
 
-                    result_str = str(row[3]).strip() if len(row) > 3 and row[3] is not None else ""
-                    note_str = str(row[5]).strip() if len(row) > 5 and row[5] is not None else ""
-                    combined_notes = " | ".join(filter(None, [result_str, note_str])) or None
+                    ticket = f"JRNL_{sheet.title[:4].strip()}_{day.year if day else 0}_{row_idx:04d}"
+                    comments = [text for text in (_text(row, i) for i in range(5, 9)) if text]
+                    trade_type = _side(outcome, *comments[:1])
+                    symbol = None
+                    result = _exit_result(result_word)
+                    strategy = "radar" if any("radar" in c.lower() for c in comments) else None
+                    combined_notes = (
+                        " | ".join(
+                            filter(
+                                None,
+                                [
+                                    # Tells the sheets of one workbook apart.
+                                    sheet.title.strip() if sheet_index else "",
+                                    "" if result else result_word,
+                                    *comments,
+                                ],
+                            )
+                        )
+                        or None
+                    )
 
                     validation_errors = RowValidator.validate_candidate(
                         ticket=ticket,
@@ -218,6 +276,8 @@ class CustomJournalParser(BaseTradeParser):
                         gross_pnl=None,
                         net_pnl=pnl,
                         notes=combined_notes,
+                        result=result,
+                        strategy=strategy,
                         raw_payload={
                             "sheet": sheet.title,
                             "row": row_idx,
@@ -227,6 +287,12 @@ class CustomJournalParser(BaseTradeParser):
                         validation_errors=validation_errors,
                     )
                     candidates.append(candidate)
+
+                if odd_rows:
+                    warnings.append(
+                        f"{sheet.title.strip()}: the date and weekday disagree on row "
+                        f"{', '.join(map(str, odd_rows))}. The date was used."
+                    )
 
         except Exception as e:
             errors.append(f"Failed to parse custom journal file: {str(e)}")
@@ -310,6 +376,7 @@ class CustomJournalParser(BaseTradeParser):
                     gross_pnl=None,
                     net_pnl=pnl,
                     notes=notes,
+                    result=_exit_result(notes or ""),
                     raw_payload={"row": row_idx, "raw": row},
                     is_valid=len(validation_errors) == 0,
                     validation_errors=validation_errors,

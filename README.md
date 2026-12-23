@@ -23,7 +23,7 @@ The interface displays amounts in INR without currency conversion. Use INR-denom
 
 ## How it works
 
-FastAPI calculates performance metrics on the server. SQLAlchemy stores trades in SQLite by default, and Alembic manages schema changes. The React 19 and TypeScript client uses TanStack Query for API data, Recharts for charts and Tailwind CSS for styling.
+FastAPI calculates performance metrics on the server. SQLAlchemy stores trades in SQLite by default, and Alembic manages schema changes. The React 19 and TypeScript client uses TanStack Query for API data, Tailwind CSS for styling and plain SVG and CSS for charts.
 
 ## Run locally
 
@@ -46,17 +46,29 @@ npm ci
 npm run dev
 ```
 
-Open [TradePulse](http://localhost:5173), create an account and try the [synthetic statement](backend/tests/fixtures/sanitized_mt_trades.csv).
+Open [TradePulse](http://localhost:5173), create an account and add a trade, or import the [sample statement](backend/tests/fixtures/sanitized_mt_trades.csv).
+
+## Backups
+
+While the API runs, it copies the SQLite journal once a day into `backend/backups/` and keeps the last 14. To make a copy now, run this in `backend/` with the virtual environment active.
+
+```sh
+python -m app.core.backup
+```
+
+To restore, stop the API, move `tradepulse.db` and any `tradepulse.db-wal` and `tradepulse.db-shm` beside it to a safe place, then copy a backup to `tradepulse.db`.
+
+There is no login yet, so do not put the API on a public address.
 
 ## Verification
 
-A local run passed **536 checks**. These included 162 pytest tests, 102 Vitest tests and 272 browser assertions covering manual entry, navigation, ledger and CSV consistency (217) and imports (55).
+A local run passed 168 pytest tests and 121 Vitest tests.
 
-Run `python -m pytest` in `backend/` with the virtual environment active and `npm test` in `frontend/`. These commands cover 264 tests. The browser assertions ran in a separate local Playwright harness.
+Run `python -m pytest` in `backend/` with the virtual environment active and `npm test` in `frontend/`.
 
 ## Privacy
 
-The repository contains synthetic test data only. Real trading statements, workbooks, databases and credentials stay outside version control. Tests generate Excel data in memory from the synthetic CSV.
+The repository holds made-up test data only. Real trading statements, workbooks, databases and credentials stay outside version control. Tests generate Excel data in memory from the sample CSV.
 
 ## License
 

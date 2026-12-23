@@ -5,6 +5,7 @@ import { tagsApi } from '../../api/tagsApi';
 import { tradesApi } from '../../api/tradesApi';
 import type { ResultFilterValue, TradeFilterState } from '../../types/trade';
 import { Button } from '../ui/Button';
+import { formatDay } from '../../utils/formatters';
 
 const dateOptions = [
   { value: 'ALL', label: 'All dates' },
@@ -41,9 +42,10 @@ function presetStart(preset: DatePreset, end: Date): string | undefined {
 }
 
 function describeDateRange(
-  { start_date, end_date }: TradeFilterState,
+  { start_date, end_date, day }: TradeFilterState,
   appliedPreset?: AppliedPreset
 ): { value: DatePreset['value'] | 'CUSTOM'; label?: string } {
+  if (day) return { value: 'CUSTOM', label: formatDay(`${day}T12:00:00`, true) };
   if (!start_date && !end_date) return { value: 'ALL' };
   if (!start_date) return { value: 'CUSTOM', label: `Through ${end_date?.slice(0, 10)}` };
   if (!end_date) return { value: 'CUSTOM', label: `Since ${start_date.slice(0, 10)}` };
@@ -82,9 +84,8 @@ const sideLabels: Record<'BUY' | 'SELL', string> = {
   SELL: 'Short',
 };
 
-const fieldClass =
-  'h-9 w-full min-w-0 rounded-md border border-[#2A364F] bg-[#080B11] text-xs text-slate-200 scheme-dark focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-400';
-const selectClass = `${fieldClass} truncate pl-2.5 pr-6`;
+const fieldClass = 'field h-10 py-0 text-sm';
+const selectClass = `${fieldClass} truncate`;
 
 interface TradeFilterBarProps {
   accountId: string;
@@ -171,7 +172,7 @@ export function TradeFilterBar({
     clear: Partial<TradeFilterState>;
   }> = [
     { name: 'search', label: filters.search?.trim() || undefined, clear: { search: undefined } },
-    { name: 'date range', label: dateRange.label, clear: { start_date: undefined, end_date: undefined } },
+    { name: 'date range', label: dateRange.label, clear: { start_date: undefined, end_date: undefined, day: undefined } },
     { name: 'side', label: filters.trade_type ? sideLabels[filters.trade_type] : undefined, clear: { trade_type: undefined } },
     { name: 'result', label: filters.result ? resultLabels[filters.result] : undefined, clear: { result: undefined } },
     { name: 'strategy', label: filters.strategy?.trim() || undefined, clear: { strategy: undefined } },
@@ -194,21 +195,27 @@ export function TradeFilterBar({
     const start = presetStart(preset, now);
     const end = start ? toUtcEndOfDay(toUtcDateString(now)) : undefined;
     setAppliedPreset(start && end ? { preset, start, end } : undefined);
-    changeFilters({ start_date: start, end_date: end });
+    changeFilters({ start_date: start, end_date: end, day: undefined });
   };
 
   const handleStartDateChange = (value: string) => {
     setAppliedPreset(undefined);
-    changeFilters({ start_date: value ? toUtcStartOfDay(value) : undefined });
+    changeFilters({
+      start_date: value ? toUtcStartOfDay(value) : undefined,
+      ...(filters.day ? { end_date: toUtcEndOfDay(filters.day), day: undefined } : {}),
+    });
   };
 
   const handleEndDateChange = (value: string) => {
     setAppliedPreset(undefined);
-    changeFilters({ end_date: value ? toUtcEndOfDay(value) : undefined });
+    changeFilters({
+      end_date: value ? toUtcEndOfDay(value) : undefined,
+      ...(filters.day ? { start_date: toUtcStartOfDay(filters.day), day: undefined } : {}),
+    });
   };
 
-  const startDateValue = filters.start_date ? filters.start_date.slice(0, 10) : '';
-  const endDateValue = filters.end_date ? filters.end_date.slice(0, 10) : '';
+  const startDateValue = filters.day ?? (filters.start_date ? filters.start_date.slice(0, 10) : '');
+  const endDateValue = filters.day ?? (filters.end_date ? filters.end_date.slice(0, 10) : '');
 
   return (
     <section
@@ -217,11 +224,11 @@ export function TradeFilterBar({
         filtersOpen
           ? 'static md:sticky md:top-[var(--app-header-height,3.5rem)]'
           : 'sticky top-[var(--app-header-height,3.5rem)]'
-      } z-20 min-w-0 rounded-lg border border-[#27344A] bg-[#0F1420] p-2 shadow-md shadow-black/30 sm:p-2.5`}
+      } z-20 min-w-0 rounded-xl card bg-surface p-2.5 sm:p-3 fit:static`}
     >
-      <div className="grid grid-cols-2 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_8rem_auto_auto] sm:gap-2">
+      <div className="grid grid-cols-2 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto_auto] sm:gap-2">
         <div className="relative col-span-full sm:col-span-1">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <input
             ref={searchInput}
             type="text"
@@ -229,7 +236,7 @@ export function TradeFilterBar({
             placeholder="Search symbol, ticket, strategy, result, notes…"
             value={filters.search || ''}
             onChange={(event) => changeFilters({ search: event.target.value || undefined })}
-            className={`${fieldClass} pl-8 pr-2 placeholder:text-slate-400`}
+            className={`${fieldClass} !pl-9`}
           />
         </div>
 
@@ -258,9 +265,9 @@ export function TradeFilterBar({
           aria-expanded={filtersOpen}
           aria-controls={filterOptionsId}
           onClick={() => setFiltersOpen((open) => !open)}
-          className="h-9 min-w-0 justify-center whitespace-nowrap"
-          leftIcon={<SlidersHorizontal aria-hidden="true" className="size-3.5 text-slate-400" />}
-          rightIcon={<ChevronDown aria-hidden="true" className={`hidden size-3 text-slate-400 sm:block ${filtersOpen ? 'rotate-180' : ''}`} />}
+          className="h-10 min-w-0 justify-center whitespace-nowrap"
+          leftIcon={<SlidersHorizontal aria-hidden="true" className="size-4 text-muted" />}
+          rightIcon={<ChevronDown aria-hidden="true" className={`hidden size-3 text-muted sm:block ${filtersOpen ? 'rotate-180' : ''}`} />}
         >
           Filters
         </Button>
@@ -276,8 +283,8 @@ export function TradeFilterBar({
               ? 'Wait for the current ledger page to finish loading before exporting'
               : 'Download CSV for the current visible ledger page'
           }
-          className="h-9 min-w-0 justify-center whitespace-nowrap"
-          leftIcon={<Download aria-hidden="true" className="size-3.5 text-blue-400" />}
+          className="h-10 min-w-0 justify-center whitespace-nowrap"
+          leftIcon={<Download aria-hidden="true" className="size-4 text-muted" />}
         >
           {isExporting ? 'Exporting' : 'Export CSV'}
         </Button>
@@ -286,10 +293,10 @@ export function TradeFilterBar({
       <div
         id={filterOptionsId}
         hidden={!filtersOpen}
-        className="mt-2 grid grid-cols-2 gap-1.5 border-t border-[#1E2638] pt-2 sm:grid-cols-3 sm:gap-2 lg:grid-cols-4"
+        className="mt-2 grid grid-cols-2 gap-1.5 border-t border-rule pt-2 sm:grid-cols-3 sm:gap-2 lg:grid-cols-7"
       >
         <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-slate-400">Result</span>
+          <span className="mb-1 block text-xs text-muted">Result</span>
           <select
             value={filters.result || ''}
             onChange={(event) =>
@@ -310,7 +317,7 @@ export function TradeFilterBar({
 
         <div className="min-w-0">
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs text-slate-400">Strategy</span>
+            <span className="mb-1 block text-xs text-muted">Strategy</span>
             <select
               value={filters.strategy || ''}
               aria-describedby={isStrategiesError ? strategyErrorId : undefined}
@@ -331,14 +338,14 @@ export function TradeFilterBar({
             </select>
           </label>
           {isStrategiesError && (
-            <p id={strategyErrorId} role="alert" className="mt-0.5 block text-[10px] text-rose-400">
+            <p id={strategyErrorId} role="alert" className="mt-0.5 block text-xs text-loss">
               Strategies unavailable
             </p>
           )}
         </div>
 
         <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-slate-400">Side</span>
+          <span className="mb-1 block text-xs text-muted">Side</span>
           <select
             value={filters.trade_type || ''}
             onChange={(event) =>
@@ -355,23 +362,23 @@ export function TradeFilterBar({
         </label>
 
         <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-slate-400">Symbol</span>
+          <span className="mb-1 block text-xs text-muted">Symbol</span>
           <input
             type="text"
-            placeholder="e.g. XAUUSD"
+            placeholder="e.g. RELIANCE"
             value={filters.symbol || ''}
             onChange={(event) =>
               changeFilters({
                 symbol: event.target.value ? event.target.value.toUpperCase() : undefined,
               })
             }
-            className={`${fieldClass} px-2.5 uppercase placeholder:normal-case placeholder:text-slate-500`}
+            className={`${fieldClass} uppercase placeholder:normal-case`}
           />
         </label>
 
-        <div className="col-span-full min-w-0 sm:col-span-1 lg:col-span-2">
+        <div className="col-span-full min-w-0 sm:col-span-1">
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs text-slate-400">Tag</span>
+            <span className="mb-1 block text-xs text-muted">Tag</span>
             <select
               value={filters.tag_id || ''}
               aria-describedby={isTagsError ? tagErrorId : undefined}
@@ -392,37 +399,37 @@ export function TradeFilterBar({
             </select>
           </label>
           {isTagsError && (
-            <p id={tagErrorId} role="alert" className="mt-0.5 block text-[10px] text-rose-400">
+            <p id={tagErrorId} role="alert" className="mt-0.5 block text-xs text-loss">
               Tags unavailable
             </p>
           )}
         </div>
 
         <label className="col-span-full block min-w-0 min-[380px]:col-span-1">
-          <span className="mb-1 block text-xs text-slate-400">From date</span>
+          <span className="mb-1 block text-xs text-muted">From date</span>
           <input
             type="date"
             value={startDateValue}
             max={endDateValue || undefined}
             onChange={(event) => handleStartDateChange(event.target.value)}
-            className={`${fieldClass} px-2`}
+            className={fieldClass}
           />
         </label>
 
         <label className="col-span-full block min-w-0 min-[380px]:col-span-1">
-          <span className="mb-1 block text-xs text-slate-400">To date</span>
+          <span className="mb-1 block text-xs text-muted">To date</span>
           <input
             type="date"
             value={endDateValue}
             min={startDateValue || undefined}
             onChange={(event) => handleEndDateChange(event.target.value)}
-            className={`${fieldClass} px-2`}
+            className={fieldClass}
           />
         </label>
       </div>
 
       {activeFilters.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[#1E2638] pt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-rule pt-2">
           {activeFilters.map(({ name, label, clear }) => (
             <button
               key={name}
@@ -434,7 +441,7 @@ export function TradeFilterBar({
                 changeFilters(clear);
                 searchInput.current?.focus({ preventScroll: true });
               }}
-              className="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border border-[#2A4163] bg-[#15223A] px-2 text-xs text-blue-200 hover:bg-[#1C3152] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-400 sm:max-w-60"
+              className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 text-sm font-medium text-link transition-colors hover:bg-rule sm:max-w-60"
             >
               <span className="truncate">{label}</span>
               <X aria-hidden="true" className="size-3 shrink-0" />
@@ -449,7 +456,7 @@ export function TradeFilterBar({
               onResetFilters();
               searchInput.current?.focus({ preventScroll: true });
             }}
-            className="min-h-7"
+            className="min-h-8"
           >
             Reset filters
           </Button>

@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 from openpyxl import Workbook
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 
-from app.core.database import Base, get_db
+from app.core.database import Base, get_db, set_sqlite_pragmas
 from app.main import app
 
 # In-memory SQLite for super-fast, isolated test execution
@@ -23,6 +24,8 @@ test_engine = create_async_engine(
     echo=False,
     future=True,
 )
+
+event.listen(test_engine.sync_engine, "connect", set_sqlite_pragmas)
 
 TestAsyncSessionLocal = async_sessionmaker(
     bind=test_engine,

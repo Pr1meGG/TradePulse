@@ -1,4 +1,7 @@
+import io
 from datetime import datetime, timedelta
+
+import openpyxl
 
 from app.ingestion.custom_journal_parser import CustomJournalParser
 from app.ingestion.detector import ParserDetector
@@ -33,6 +36,89 @@ def test_custom_journal_parser_detection_and_parsing():
     assert result.valid_rows == 2
     assert result.candidates[0].net_pnl == 33.48
     assert result.candidates[1].net_pnl == -2.55
+
+
+def _journal_workbook() -> bytes:
+    wb = openpyxl.Workbook()
+    main = wb.active
+    main.title = "journal"
+    for row in [
+        ["DATE", "DAY", "P/L", "RESULT ", "P/L IN Rs"],
+        [datetime(2025, 12, 29), "monday", "profit", "target ", 10, "short radar "],
+        [None, "Monday", "loss", "sl", -5, "long at support", "late entry"],
+        [None, "tuesday", "loss", "trailing sl", -1],
+        [31, "wed", "loss", "bep", -2],
+        ["February "],
+        [27, "fri", "profit", "target", 3],
+        [None, None, None, None, 0],
+        [30, "mon", "profit", "target", 4],
+        ["march"],
+        [31, "tue", "loss", "sl", -4],
+        [3, "mon", "loss", "sl", -6],
+    ]:
+        main.append(row)
+    other = wb.create_sheet("crypto")
+    other.append(["DATE", "DAY", "P/L", "RESULT", "P/L IN Rs"])
+    other.append([datetime(2025, 10, 31), "fri", "loss", "sl", -7])
+    other.append([2, "sun", "profit", "target", 8, "long"])
+    expenses = wb.create_sheet("money")
+    expenses.append(["DATE", "DAILY EXPENSES", "PARTICULARS", None, "P/L"])
+    expenses.append([datetime(2025, 10, 1), 20, "tea", None, 99])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def test_custom_journal_workbook_dates_results_and_notes():
+    result = CustomJournalParser().parse(_journal_workbook(), "journal.xlsx", "UTC")
+    rows = {
+        (c.raw_payload["sheet"], c.row_number): c for c in result.candidates
+    }
+    dates = {k: c.close_time.strftime("%Y-%m-%d") for k, c in rows.items() if c.close_time}
+
+    assert dates == {
+        ("journal", 2): "2025-12-29",
+        ("journal", 3): "2025-12-29",  # blank: same day
+        ("journal", 4): "2025-12-30",  # blank: on to the weekday named
+        ("journal", 5): "2025-12-31",  # not clamped to the 28th
+        ("journal", 7): "2026-02-27",  # a month heading rolls the year over
+        ("journal", 11): "2026-03-31",
+        ("journal", 12): "2026-04-03",  # a lower day number starts the next month
+        ("crypto", 2): "2025-10-31",
+        ("crypto", 3): "2025-11-02",
+    }
+    assert not rows[("journal", 9)].is_valid  # 30 February
+    assert rows[("journal", 2)].close_time < rows[("journal", 3)].close_time
+
+    first, second, _, bep = (rows[("journal", n)] for n in (2, 3, 4, 5))
+    assert (first.result, first.strategy, first.trade_type) == ("TP", "radar", "SELL")
+    assert (second.result, second.strategy, second.trade_type) == ("SL", None, "BUY")
+    assert second.notes == "long at support | late entry"
+    assert rows[("journal", 4)].result == "TRAILING_SL"
+    assert (bep.result, bep.notes) == (None, "bep")
+    assert rows[("crypto", 3)].notes == "crypto | long"
+    assert any("row 12" in warning for warning in result.warnings)
+
+
+async def test_journal_import_keeps_result_strategy_and_notes(client):
+    account = await client.post(
+        "/api/v1/accounts",
+        json={"name": "Journal", "currency": "INR", "source_timezone": "Asia/Kolkata"},
+    )
+    account_id = account.json()["data"]["id"]
+    preview = await client.post(
+        "/api/v1/imports/preview",
+        data={"account_id": account_id},
+        files={"file": ("journal.xlsx", _journal_workbook())},
+    )
+    batch = preview.json()["data"]
+    assert (batch["valid_rows"], batch["invalid_rows"]) == (9, 1)
+    await client.post(f"/api/v1/imports/{batch['batch_id']}/commit?account_id={account_id}")
+
+    trades = (await client.get(f"/api/v1/trades?account_id={account_id}&strategy=radar")).json()
+    [trade] = trades["data"]
+    assert trade["result"] == "TP"
+    assert trade["annotation"]["notes"] == "short radar"
 
 
 def test_row_validator_catches_invalid_rows():

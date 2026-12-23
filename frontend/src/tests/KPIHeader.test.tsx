@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
 import { KPIHeader } from '../components/dashboard/KPIHeader';
 import type { AnalyticsSummary } from '../types/analytics';
 
@@ -48,14 +48,14 @@ describe('KPIHeader Component', () => {
 
     // Verify Net Realized P&L in INR en-IN grouping
     expect(screen.getByText('+₹1,23,456.78')).toBeInTheDocument();
-    expect(screen.getByText(/GP: ₹409\.76/)).toBeInTheDocument();
-    expect(screen.getByText(/GL: ₹308\.36/)).toBeInTheDocument();
+    expect(screen.getByText(/₹409\.76 won/)).toBeInTheDocument();
+    expect(screen.getByText(/₹308\.36 lost/)).toBeInTheDocument();
 
     // Verify Win Rate & TSL badge
     expect(screen.getByText('60.7%')).toBeInTheDocument();
-    expect(screen.getByText('82W')).toBeInTheDocument();
-    expect(screen.getByText('52L')).toBeInTheDocument();
-    expect(screen.getByText('3TSL')).toBeInTheDocument();
+    expect(screen.getByText('82 won')).toBeInTheDocument();
+    expect(screen.getByText('52 lost')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trailing SL, 3 trades' })).toBeInTheDocument();
 
     // Verify Profit Factor
     expect(screen.getByText('1.33')).toBeInTheDocument();
@@ -68,9 +68,8 @@ describe('KPIHeader Component', () => {
 
     // Verify compact execution summary strip
     expect(screen.getByText('135')).toBeInTheDocument();
-    expect(screen.getByText('+₹30.00')).toBeInTheDocument();
-    expect(screen.getByText('-₹29.00')).toBeInTheDocument();
-    expect(screen.getByText('Display: INR (₹) · en-IN')).toBeInTheDocument();
+    expect(screen.getByText('Best +₹30.00')).toBeInTheDocument();
+    expect(screen.getByText('Worst -₹29.00')).toBeInTheDocument();
   });
 
   it('omits capital balance, initial balance, and return % UI even if legacy summary fields exist', () => {
@@ -96,6 +95,28 @@ describe('KPIHeader Component', () => {
     expect(screen.queryByText(/Return %/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/₹10,101\.40/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Start:/i)).not.toBeInTheDocument();
+  });
+
+  it('opens the trades behind a result, and only when there are some', () => {
+    const onSelectResult = vi.fn();
+    render(
+      <KPIHeader
+        summary={{ ...mockSummary, exit_result_counts: { TP: 4, SL: 0, TRAILING_SL: 1 } }}
+        onSelectResult={onSelectResult}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trailing SL, 1 trade' }));
+    expect(onSelectResult).toHaveBeenCalledExactlyOnceWith('TRAILING_SL');
+    expect(screen.getByRole('button', { name: 'SL, 0 trades' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Unclassified/ })).not.toBeInTheDocument();
+  });
+
+  it('shows progress to the first 100 manual trades, then drops it', () => {
+    const { rerender } = render(<KPIHeader summary={{ ...mockSummary, manual_trade_count: 72 }} />);
+    expect(screen.getByText('72 / 100 manual trades entered')).toBeInTheDocument();
+    rerender(<KPIHeader summary={{ ...mockSummary, manual_trade_count: 100 }} />);
+    expect(screen.queryByText(/manual trades entered/)).not.toBeInTheDocument();
   });
 
   it('renders skeleton loading state when isLoading is true', () => {

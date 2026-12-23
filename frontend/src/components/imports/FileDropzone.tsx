@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { UploadCloud, AlertCircle } from 'lucide-react';
+import { Notice } from '../ui/Notice';
 
 interface FileDropzoneProps {
   onFileSelect: (file: File) => void;
@@ -40,13 +40,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   };
 
   return (
-    <section aria-labelledby="import-upload-heading" className="min-w-0 space-y-4 rounded-xl border border-[#1E2638] bg-[#0F1420] p-4 sm:p-6">
-      <ol aria-label="Import steps" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
-        <li aria-current="step" className="font-semibold text-blue-300">1. Upload</li>
-        <li>2. Review</li>
-        <li>3. Confirm</li>
-      </ol>
-      <h2 id="import-upload-heading" className="text-base font-semibold text-slate-100">Upload a trade file</h2>
+    <section aria-labelledby="import-upload-heading" className="min-w-0 space-y-3">
+      <h2 id="import-upload-heading" className="sr-only">Upload a trade file</h2>
       <div
         aria-busy={isLoading}
         onDragOver={(event) => {
@@ -60,8 +55,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           const file = event.dataTransfer.files[0];
           if (file) validateAndProcessFile(file);
         }}
-        className={`flex flex-col items-center gap-4 rounded-xl border border-dashed px-4 py-7 text-center transition-colors sm:py-9 ${
-          isDragOver ? 'border-blue-400 bg-blue-500/10' : 'border-slate-700 bg-[#0A0E17]'
+        className={`flex flex-col gap-5 rounded-xl border-2 border-dashed p-6 transition-colors sm:flex-row sm:items-center sm:justify-between sm:p-8 ${
+          isDragOver ? 'border-link bg-accent-soft' : 'border-rule-strong bg-surface'
         }`}
       >
         <input
@@ -76,13 +71,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           }}
           className="hidden"
         />
-        <div aria-hidden="true" className="rounded-xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-300">
-          <UploadCloud className="size-6" />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-slate-200">Drop broker trade log or browse</p>
-          <p className="text-xs leading-relaxed text-slate-400">
-            Supports MetaTrader 4 / MetaTrader 5 exports and custom journal spreadsheets (.xlsx, .csv). Max size 15 MB. Legacy binary .xls is not supported — re-save as .xlsx or .csv.
+        <div className="min-w-0">
+          <p className="text-xl font-semibold text-ink">Drop broker trade log or browse</p>
+          <p className="mt-1 max-w-[62ch] text-sm text-muted">
+            Supports MetaTrader 4 / MetaTrader 5 exports and custom journal spreadsheets. Use .xlsx or .csv, up to 15 MB.
           </p>
         </div>
         <button
@@ -92,17 +84,14 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           onClick={() => {
             if (!isLoading) fileInputRef.current?.click();
           }}
-          className="min-h-10 rounded-lg border border-blue-500 bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 aria-disabled:cursor-wait aria-disabled:opacity-60"
+          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-5 text-base font-semibold text-white transition-colors hover:bg-accent-hover active:translate-y-px aria-disabled:cursor-wait aria-disabled:opacity-60"
         >
           {isLoading ? 'Processing File…' : 'Select File'}
         </button>
       </div>
       {isLoading && <p role="status" className="sr-only">Preparing the import preview.</p>}
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
+        <Notice tone="loss" role="alert">{error}</Notice>
       )}
     </section>
   );

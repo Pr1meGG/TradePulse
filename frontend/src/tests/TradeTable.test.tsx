@@ -322,6 +322,9 @@ describe('TradeTable Component', () => {
     expect(firstTradeRow).not.toBeNull();
     fireEvent.click(firstTradeRow!);
     expect(onSelectTrade).toHaveBeenCalledWith('t-1');
+
+    fireEvent.keyDown(firstTradeRow!, { key: 'Enter' });
+    expect(onSelectTrade).toHaveBeenCalledTimes(2);
   });
 
   it('triggers onSortChange when header is clicked and handles pagination controls', () => {

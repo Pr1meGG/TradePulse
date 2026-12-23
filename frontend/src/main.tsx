@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/anek-latin/standard.css'
+import './assets/fonts/anek-latin.css'
 import './index.css'
 import App from './App.tsx'
 

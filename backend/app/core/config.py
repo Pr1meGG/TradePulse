@@ -46,6 +46,9 @@ class Settings(BaseSettings):
         description="Sync database connection string for migrations",
     )
     DB_ECHO: bool = False
+    BACKUP_KEEP: int = Field(
+        default=14, ge=1, description="Daily SQLite copies to keep, in a backups folder beside it"
+    )
 
 
 @lru_cache

@@ -4,26 +4,28 @@ import { useQuery } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
 import { accountsApi } from '../api/accountsApi';
 import { buildTradeQueryParams, tradesApi } from '../api/tradesApi';
-import type { TradeFilterState } from '../types/trade';
+import type { LedgerFilter, TradeFilterState } from '../types/trade';
 import { TradeFilterBar } from '../components/journal/TradeFilterBar';
 import { TradeTable } from '../components/journal/TradeTable';
 import { TradeDetailDrawer } from '../components/journal/TradeDetailDrawer';
 import { extractApiErrorMessage } from '../components/journal/manualTradeHelpers';
-import { Button } from '../components/ui/Button';
+import { NoAccountState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useToastStore } from '../stores/useToastStore';
-import { Plus, AlertCircle } from 'lucide-react';
 
 interface TradesViewProps {
   selectedTradeId: string | null;
   onSelectTrade: (id: string | null) => void;
-  preset?: 'ledger' | 'recent';
+  initialFilter?: LedgerFilter & Pick<TradeFilterState, 'start_date' | 'end_date'>;
 }
+
+const isPhone = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
 
 function createDefaultFilters(accountId: string): TradeFilterState {
   return {
     account_id: accountId,
     page: 1,
-    page_size: 25,
+    page_size: isPhone() ? 10 : 25,
     sort_by: 'close_time',
     sort_order: 'desc',
   };
@@ -37,18 +39,16 @@ function sanitizeFilenameSegment(value: string): string {
 export const TradesView: React.FC<TradesViewProps> = ({
   selectedTradeId,
   onSelectTrade,
-  preset = 'ledger',
+  initialFilter,
 }) => {
-  const {
-    selectedAccountId,
-    setCreateAccountModalOpen,
-  } = useAccountStore();
+  const { selectedAccountId } = useAccountStore();
   const { addToast } = useToastStore();
   const [exportingSignature, setExportingSignature] = useState<string | null>(null);
 
-  const [filters, setFilters] = useState<TradeFilterState>(() =>
-    createDefaultFilters(selectedAccountId || '')
-  );
+  const [filters, setFilters] = useState<TradeFilterState>(() => ({
+    ...createDefaultFilters(selectedAccountId || ''),
+    ...initialFilter,
+  }));
 
   const exportAbortRef = useRef<AbortController | null>(null);
   const exportTokenRef = useRef(0);
@@ -182,6 +182,27 @@ export const TradesView: React.FC<TradesViewProps> = ({
     setFilters(createDefaultFilters(selectedAccountId));
   };
 
+  // Step through the ledger from the open trade, turning the page at its ends.
+  const [stepOnto, setStepOnto] = useState<'first' | 'last' | null>(null);
+  useEffect(() => {
+    if (!stepOnto || isFetching || trades.length === 0) return;
+    onSelectTrade((stepOnto === 'first' ? trades[0] : trades[trades.length - 1]).id);
+    setStepOnto(null);
+  }, [stepOnto, isFetching, trades, onSelectTrade]);
+
+  const position = trades.findIndex((trade) => trade.id === selectedTradeId);
+  const stepTo = (by: 1 | -1) => {
+    if (position < 0 || isFetching) return undefined;
+    const neighbour = trades[position + by];
+    if (neighbour) return () => onSelectTrade(neighbour.id);
+    const page = effectivePage + by;
+    if (page < 1 || page > totalPages) return undefined;
+    return () => {
+      handleFilterChange({ page });
+      setStepOnto(by === 1 ? 'first' : 'last');
+    };
+  };
+
   const handleSortChange = (columnKey: string) => {
     if (!selectedAccountId) return;
     cancelPendingExport();
@@ -269,46 +290,19 @@ export const TradesView: React.FC<TradesViewProps> = ({
   };
 
   if (!selectedAccountId) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 space-y-4">
-        <div className="w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-          <AlertCircle className="w-6 h-6" />
-        </div>
-        <div className="space-y-1 max-w-sm">
-          <h2 className="text-lg font-bold text-slate-100">No Account Selected</h2>
-          <p className="text-xs text-slate-400">
-            Select or create a trading book to inspect the trade ledger.
-          </p>
-        </div>
-        <Button onClick={() => setCreateAccountModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          <span>Create Account</span>
-        </Button>
-      </div>
-    );
+    return <NoAccountState description="The ledger lists every closed trade in one book." />;
   }
 
   const currency = 'INR';
   const showExactCount = !isLoading && !isError && hasValidAccountData;
 
   return (
-    <div className="space-y-4">
-      {/* Heading (single action row lives in top navigation) */}
-      <div className="flex flex-col gap-1 pb-2 border-b border-[#1E2638]">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold text-slate-100 font-sans tracking-tight">
-            {preset === 'recent' ? 'Recent Trades' : 'Trade Journal'}
-          </h1>
-          <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#161D2E] text-slate-400 border border-[#1E2638] tabular-nums">
-            {showExactCount ? `${totalCount} total records` : '— total records'}
-          </span>
-        </div>
-        <p className="text-xs text-slate-400">
-          {preset === 'recent'
-            ? 'Most recent closed executions ordered by close time'
-            : 'Detailed chronological log of execution records, annotations, and strategy tags'}
+    <div className="page">
+      <PageHeader title="Trades">
+        <p className="num text-sm text-muted" aria-live="polite">
+          {showExactCount ? `${totalCount} total records` : '— total records'}
         </p>
-      </div>
+      </PageHeader>
 
       {/* Filter Bar */}
       <TradeFilterBar
@@ -349,7 +343,12 @@ export const TradesView: React.FC<TradesViewProps> = ({
           tradeId={selectedTradeId}
           accountId={selectedAccountId}
           currency={currency}
-          onClose={() => onSelectTrade(null)}
+          onClose={() => {
+            setStepOnto(null);
+            onSelectTrade(null);
+          }}
+          onPrevious={stepTo(-1)}
+          onNext={stepTo(1)}
         />
       )}
     </div>

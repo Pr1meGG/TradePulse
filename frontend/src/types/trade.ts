@@ -57,6 +57,8 @@ export interface ManualTradeCreate {
   net_pnl: number;
   strategy: string;
   result: ExitResult;
+  /** The API's name for the note. It is saved as the trade's annotation. */
+  logic?: string;
 }
 
 export interface CapitalEvent {
@@ -80,6 +82,8 @@ export interface TradeFilterState {
   account_id: string;
   start_date?: string;
   end_date?: string;
+  /** Calendar day (YYYY-MM-DD) the bounds came from, in the account's timezone. Display only. */
+  day?: string;
   symbol?: string;
   trade_type?: 'BUY' | 'SELL';
   result?: ResultFilterValue;
@@ -92,6 +96,9 @@ export interface TradeFilterState {
   sort_by: string;
   sort_order: 'asc' | 'desc';
 }
+
+/** What another screen can ask the ledger to open with. */
+export type LedgerFilter = Pick<TradeFilterState, 'day' | 'result' | 'strategy' | 'symbol' | 'trade_type'>;
 
 export interface TradeAnnotationUpdate {
   notes?: string | null;

@@ -86,7 +86,7 @@ describe('ImportsView - P2 Import Rollback & Deletion', () => {
     vi.mocked(importsApi.previewImport).mockReturnValueOnce(pendingPreview);
 
     const { container } = renderView();
-    const file = new File(['synthetic'], 'synthetic-trades.csv', { type: 'text/csv' });
+    const file = new File(['trades'], 'trades.csv', { type: 'text/csv' });
     const input = container.querySelector('input[type="file"]');
     expect(input).toBeInTheDocument();
     fireEvent.change(input!, { target: { files: [file] } });

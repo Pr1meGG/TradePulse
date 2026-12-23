@@ -5,7 +5,7 @@ import type { ImportPreviewResponse } from '../types/import';
 
 const mockPreview: ImportPreviewResponse = {
   batch_id: 'batch-123',
-  filename: 'synthetic-trades.xlsx',
+  filename: 'trades.xlsx',
   parser_type: 'MT4/MT5 Excel Parser',
   total_rows: 135,
   valid_rows: 135,
@@ -45,7 +45,7 @@ describe('IngestionPreviewModal Component', () => {
       />
     );
 
-    expect(screen.getByRole('dialog', { name: 'Ingestion Preview: synthetic-trades.xlsx' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Ingestion Preview: trades.xlsx' })).toBeInTheDocument();
     expect(screen.getAllByText('135').length).toBeGreaterThan(0);
     expect(screen.getByText('Confirm & Ingest 135 Trades')).toBeInTheDocument();
     expect(screen.getByText('XAUUSD')).toBeInTheDocument();

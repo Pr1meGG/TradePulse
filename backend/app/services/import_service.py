@@ -9,6 +9,7 @@ from app.core.exceptions import IngestionException, NotFoundException, Validatio
 from app.core.trade_integrity import is_legacy_custom_journal_placeholder
 from app.ingestion.detector import ParserDetector
 from app.models.account import Account
+from app.models.annotation import TradeAnnotation
 from app.models.import_batch import ImportBatch
 from app.models.raw_record import RawImportRecord
 from app.models.trade import Trade
@@ -170,6 +171,8 @@ class ImportService:
                         "gross_pnl": candidate.gross_pnl,
                         "net_pnl": candidate.net_pnl,
                         "notes": candidate.notes,
+                        "result": candidate.result,
+                        "strategy": candidate.strategy,
                     },
                 },
                 is_valid=candidate.is_valid,
@@ -316,7 +319,11 @@ class ImportService:
                 swap=raw_swap,
                 gross_pnl=raw_gross_pnl,
                 net_pnl=raw_net_pnl,
+                result=parsed.get("result"),
+                strategy=parsed.get("strategy"),
             )
+            if parsed.get("notes"):
+                trade.annotation = TradeAnnotation(notes=parsed["notes"])
             db.add(trade)
             imported_count += 1
 

@@ -1,6 +1,7 @@
+import asyncio
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -8,7 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_v1_router
+from app.core.backup import keep_backed_up, sqlite_file
 from app.core.config import get_settings
+from app.core.database import engine
 from app.core.exceptions import DomainException, domain_exception_handler
 from app.core.logging import get_logger, setup_logging
 
@@ -20,7 +23,16 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.PROJECT_NAME} in [{settings.ENVIRONMENT}] mode")
+    database = sqlite_file(settings.DATABASE_URL)
+    backups = (
+        asyncio.create_task(keep_backed_up(database, settings.BACKUP_KEEP)) if database else None
+    )
     yield
+    if backups:
+        backups.cancel()
+        with suppress(asyncio.CancelledError):
+            await backups
+    await engine.dispose()
     logger.info(f"Shutting down {settings.PROJECT_NAME}")
 
 

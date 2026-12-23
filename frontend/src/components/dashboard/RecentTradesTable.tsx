@@ -1,12 +1,13 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowRight } from 'lucide-react';
 import { tradesApi } from '../../api/tradesApi';
-import type { Trade } from '../../types/trade';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { formatCurrency, formatDateTime, formatDuration } from '../../utils/formatters';
-import { BookOpen, ExternalLink } from 'lucide-react';
-import { ResultBadge, SideBadge, StrategyChip } from '../journal/TradeBadges';
+import { Pnl } from '../ui/Pnl';
+import { Skeleton } from '../ui/Skeleton';
+import { formatDay } from '../../utils/formatters';
+import { ResultBadge, SideBadge } from '../journal/TradeBadges';
 
 interface RecentTradesTableProps {
   accountId: string;
@@ -17,7 +18,6 @@ interface RecentTradesTableProps {
 
 export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
   accountId,
-  currency = 'INR',
   onSelectTrade,
   onViewAllTrades,
 }) => {
@@ -27,115 +27,67 @@ export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
       tradesApi.getTrades({
         account_id: accountId,
         page: 1,
-        page_size: 8,
+        page_size: 10,
         sort_by: 'close_time',
         sort_order: 'desc',
       }),
     enabled: !!accountId,
   });
-
   const trades = data?.trades || [];
 
   return (
-    <Card>
+    <Card className="panel panel-hug">
       <CardHeader
-        title="Recent Trades"
-        subtitle="Latest closed execution records"
-        icon={<BookOpen className="w-4 h-4" />}
+        title="Latest trades"
         action={
-          <Button variant="ghost" size="sm" onClick={onViewAllTrades}>
-            <span>View All</span>
-            <ExternalLink className="w-3.5 h-3.5 ml-1" />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onViewAllTrades}
+            rightIcon={<ArrowRight className="size-4" aria-hidden="true" />}
+            className="-my-1.5"
+          >
+            All trades
           </Button>
         }
       />
-
       {isLoading ? (
-        <div className="py-12 text-center text-xs text-slate-500">Loading recent trades...</div>
+        <div className="space-y-3" aria-busy="true">
+          {[0, 1, 2, 3, 4].map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
       ) : trades.length === 0 ? (
-        <div className="py-12 text-center text-xs text-slate-500">
-          No trades logged in this account.
-        </div>
+        <p className="py-10 text-center text-sm text-muted">No trades in this book yet.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-[#1E2638] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                <th className="py-2.5 px-3">Ticket</th>
-                <th className="py-2.5 px-3">Symbol</th>
-                <th className="py-2.5 px-3">Side</th>
-                <th className="py-2.5 px-3">Result</th>
-                <th className="py-2.5 px-3">Strategy</th>
-                <th className="py-2.5 px-3 text-right">Lots</th>
-                <th className="py-2.5 px-3">Close Time</th>
-                <th className="py-2.5 px-3 text-right">Duration</th>
-                <th className="py-2.5 px-3 text-right">Net P&L</th>
-                <th className="py-2.5 px-3">Tags</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#1E2638]/60 font-mono">
-              {trades.map((trade: Trade) => {
-                const isWin = trade.net_pnl > 0;
-                const isLoss = trade.net_pnl < 0;
-
-                return (
-                  <tr
-                    key={trade.id}
-                    onClick={() => onSelectTrade(trade.id)}
-                    className="hover:bg-[#161D2E] transition cursor-pointer text-slate-300"
-                  >
-                    <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">
-                      {trade.ticket}
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-100 font-sans">
-                      {trade.symbol || <span className="text-slate-500 font-mono">—</span>}
-                    </td>
-                    <td className="py-2.5 px-3 font-sans">
-                      <SideBadge tradeType={trade.trade_type} />
-                    </td>
-                    <td className="py-2.5 px-3 font-sans">
-                      <ResultBadge result={trade.result} />
-                    </td>
-                    <td className="py-2.5 px-3 font-sans">
-                      <StrategyChip strategy={trade.strategy} />
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-slate-200">
-                      {trade.quantity !== null && trade.quantity !== undefined
-                        ? trade.quantity
-                        : <span className="text-slate-500">—</span>}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-400 text-[11px] font-sans">
-                      {formatDateTime(trade.close_time)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-slate-400 text-[11px]">
-                      {formatDuration(trade.duration_seconds)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-bold ${
-                        isWin ? 'text-emerald-400' : isLoss ? 'text-rose-400' : 'text-slate-400'
-                      }`}
-                    >
-                      {formatCurrency(trade.net_pnl, currency, true)}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {trade.tags?.slice(0, 2).map((tag) => (
-                          <span
-                            key={tag.id}
-                            className="px-1.5 py-0.2 rounded text-[10px] border border-slate-700 font-sans"
-                            style={{ backgroundColor: `${tag.color}20`, color: tag.color }}
-                          >
-                            {tag.name}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="panel-body -mx-2 divide-y divide-rule">
+          {trades.map((trade) => (
+            <li key={trade.id}>
+              <button
+                type="button"
+                onClick={() => onSelectTrade(trade.id)}
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 py-2.5 text-left outline-offset-[-2px] transition-colors duration-100 hover:bg-hover sm:grid-cols-[minmax(0,1.2fr)_4.5rem_6.5rem_7.5rem]"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-ink">
+                    {trade.symbol || 'No symbol'}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {formatDay(trade.close_time)}
+                    {trade.strategy ? `, ${trade.strategy}` : ''}
+                  </span>
+                </span>
+                <span className="hidden sm:block">
+                  <SideBadge tradeType={trade.trade_type} />
+                </span>
+                <span className="hidden sm:block">
+                  <ResultBadge result={trade.result} />
+                </span>
+                <Pnl value={trade.net_pnl} className="text-right text-sm font-semibold" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

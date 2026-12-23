@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppLayout } from '../components/layout/AppLayout';
@@ -29,11 +29,11 @@ vi.mock('../api/tagsApi', () => ({
   },
 }));
 
-const syntheticAccounts: Account[] = [
+const testAccounts: Account[] = [
   {
     id: 'acc-1',
-    name: 'Synthetic Alpha',
-    broker: 'Synthetic Broker',
+    name: 'Main Book',
+    broker: 'Test Broker',
     account_number: null,
     currency: 'INR',
     source_timezone: 'Asia/Kolkata',
@@ -44,7 +44,7 @@ const syntheticAccounts: Account[] = [
   },
   {
     id: 'acc-2',
-    name: 'Synthetic Beta',
+    name: 'Second Book',
     broker: 'Legacy USD Book',
     account_number: null,
     currency: 'USD',
@@ -106,7 +106,7 @@ describe('Header & AppLayout Navigation', () => {
       isCapitalEventsModalOpen: false,
     });
 
-    vi.mocked(accountsApi.getAccounts).mockResolvedValue(syntheticAccounts);
+    vi.mocked(accountsApi.getAccounts).mockResolvedValue(testAccounts);
     vi.mocked(tagsApi.getTags).mockResolvedValue([]);
     vi.mocked(analyticsApi.getSummary).mockImplementation(async (params) => {
       const id = typeof params === 'string' ? params : params.account_id;
@@ -157,73 +157,31 @@ describe('Header & AppLayout Navigation', () => {
       screen.getAllByTestId('nav-trades-count').forEach((b) => expect(b).toHaveTextContent('28'));
     });
 
-    const picker = screen.getByRole('button', { name: /^Select trading account book/ });
-    fireEvent.click(picker);
-
-    const listbox = screen.getByRole('listbox', { name: 'Trading books' });
-    expect(within(listbox).getByText('Synthetic Beta')).toBeInTheDocument();
-    // Account picker displays INR (₹) even for legacy USD accounts
-    expect(within(listbox).getAllByText(/INR \(₹\)/).length).toBe(2);
-
-    fireEvent.click(within(listbox).getByRole('option', { name: /Synthetic Beta/ }));
+    expect(screen.queryByRole('button', { name: /trading account book/i })).not.toBeInTheDocument();
+    act(() => useAccountStore.getState().setSelectedAccountId('acc-2'));
 
     await waitFor(() => {
-      expect(useAccountStore.getState().selectedAccountId).toBe('acc-2');
       screen.getAllByTestId('nav-trades-count').forEach((b) => expect(b).toHaveTextContent('3'));
     });
   });
 
-  it('opens overflow menu with all six destinations, handles keyboard navigation & Escape, and triggers navigation', () => {
+  it('opens Settings from the gear, with no overflow menu', () => {
     const { onNavigate } = renderLayout('dashboard');
 
-    const menuButton = screen.getByRole('button', { name: 'More navigation menu' });
-    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'More navigation menu' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(onNavigate).toHaveBeenLastCalledWith('settings', undefined);
+  });
 
-    fireEvent.click(menuButton);
-    expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  it('marks the current page and navigates from the links', () => {
+    const { onNavigate } = renderLayout('trades');
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
 
-    const menu = screen.getByRole('menu', { name: 'More views and settings' });
-    const items = within(menu).getAllByRole('menuitem');
-    expect(items).toHaveLength(6);
-    expect(items.map((el) => el.textContent)).toEqual([
-      expect.stringContaining('Overview'),
-      expect.stringContaining('Performance'),
-      expect.stringContaining('P&L Distribution'),
-      expect.stringContaining('Recent Trades'),
-      expect.stringContaining('Strategies'),
-      expect.stringContaining('Settings'),
-    ]);
-
-    // Arrow navigation and Escape dismissal restores focus to menu trigger
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(items[1]);
-    fireEvent.keyDown(menu, { key: 'End' });
-    expect(document.activeElement).toBe(items[5]);
-    fireEvent.keyDown(menu, { key: 'Home' });
-    expect(document.activeElement).toBe(items[0]);
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
-    expect(document.activeElement).toBe(menuButton);
-
-    // Select each of the six destinations
-    const destinations: Array<[RegExp, string, { resetOverview: boolean } | undefined]> = [
-      [/^Overview/i, 'dashboard', { resetOverview: true }],
-      [/^Performance/i, 'performance', undefined],
-      [/^P&L Distribution/i, 'distribution', undefined],
-      [/^Recent Trades/i, 'recent-trades', undefined],
-      [/^Strategies/i, 'strategies', undefined],
-      [/^Settings/i, 'settings', undefined],
-    ];
-
-    for (const [labelRegex, expectedDest, expectedOptions] of destinations) {
-      fireEvent.click(menuButton);
-      const currentMenu = screen.getByRole('menu', { name: 'More views and settings' });
-      fireEvent.click(within(currentMenu).getByRole('menuitem', { name: labelRegex }));
-      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-      expect(onNavigate).toHaveBeenLastCalledWith(expectedDest, expectedOptions);
-    }
+    expect(within(nav).getByRole('button', { name: /^Trades/ })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analytics' }));
+    expect(onNavigate).toHaveBeenLastCalledWith('analytics', undefined);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Dashboard' }));
+    expect(onNavigate).toHaveBeenLastCalledWith('dashboard', { resetOverview: true });
   });
 
   it('opens Register Trade modal from + Trade and resets dashboard from brand button', async () => {
@@ -236,5 +194,14 @@ describe('Header & AppLayout Navigation', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: 'Register Trade' })).toBeInTheDocument();
     });
+  });
+
+  it('asks for a book first when there is none', async () => {
+    useAccountStore.setState({ selectedAccountId: null });
+    renderLayout();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Trade' }));
+    expect(useAccountStore.getState().isCreateAccountModalOpen).toBe(true);
+    expect(useAccountStore.getState().isAddTradeModalOpen).toBe(false);
   });
 });

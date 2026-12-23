@@ -90,7 +90,7 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
     vi.mocked(accountsApi.getAccount).mockImplementation(async (id) => ({
       id,
       name: id === 'acc-1' ? 'Manual QA' : 'Isolation QA',
-      broker: 'Synthetic Broker',
+      broker: 'Test Broker',
       account_number: null,
       currency: 'INR',
       source_timezone: 'Asia/Kolkata',
@@ -111,6 +111,41 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       new Blob(['ID,Ticket\n1,MANUAL-1\n'], { type: 'text/csv' })
     );
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  });
+
+  it('opens on the calendar day it was given', async () => {
+    vi.mocked(tradesApi.getTrades).mockResolvedValue({
+      account_id: 'acc-1',
+      trades: [makeTrade({ id: 't-1', account_id: 'acc-1' })],
+      totalCount: 1,
+      page: 1,
+      page_size: 25,
+      total_pages: 1,
+    } as never);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TradesView
+          selectedTradeId={null}
+          onSelectTrade={vi.fn()}
+          initialFilter={{
+            day: '2026-12-18',
+            start_date: '2026-12-17T18:30:00.000Z',
+            end_date: '2026-12-18T18:29:59.999999Z',
+          }}
+        />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(tradesApi.getTrades)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          start_date: '2026-12-17T18:30:00.000Z',
+          end_date: '2026-12-18T18:29:59.999999Z',
+        }),
+        expect.anything()
+      )
+    );
+    expect(vi.mocked(tradesApi.getTrades).mock.calls[0][0]).not.toHaveProperty('day');
   });
 
   it('normalizes canonical query params consistently for list and export', () => {
@@ -387,5 +422,28 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       expect(screen.getByText('0 total records')).toBeInTheDocument();
       expect(screen.getByText(/No matching trade records found/i)).toBeInTheDocument();
     });
+  });
+
+  it('steps from the last trade of a page onto the next page', async () => {
+    const first = makeTrade({ id: 't-1', account_id: 'acc-1' });
+    const second = makeTrade({ id: 't-2', account_id: 'acc-1' });
+    vi.mocked(tradesApi.getTrades).mockImplementation(async (params) => ({
+      trades: params.page === 2 ? [second] : [first],
+      totalCount: 26,
+      page: params.page ?? 1,
+      pageSize: 25,
+    }));
+    vi.mocked(tagsApi.getTags).mockResolvedValue([]);
+    const onSelectTrade = vi.fn();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TradesView selectedTradeId="t-1" onSelectTrade={onSelectTrade} />
+      </QueryClientProvider>
+    );
+
+    const next = await screen.findByRole('button', { name: 'Next trade' });
+    expect(screen.getByRole('button', { name: 'Previous trade' })).toBeDisabled();
+    fireEvent.click(next);
+    await waitFor(() => expect(onSelectTrade).toHaveBeenCalledWith('t-2'));
   });
 });

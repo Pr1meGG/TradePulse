@@ -124,23 +124,23 @@ export const CapitalEventsModal: React.FC = () => {
       <div className="space-y-5">
         {/* Capital Summary Cards */}
         <div className="grid grid-cols-3 gap-3">
-          <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
-            <span className="text-[11px] font-medium text-slate-400">Total Deposits</span>
-            <div className="text-base font-mono font-semibold text-emerald-400 mt-1">
+          <div className="bg-surface border border-rule rounded-lg p-3">
+            <span className="text-xs font-medium text-muted">Total Deposits</span>
+            <div className="text-base num font-semibold text-gain mt-1">
               {formatCurrency(totalDeposits, 'INR', true)}
             </div>
           </div>
-          <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
-            <span className="text-[11px] font-medium text-slate-400">Total Withdrawals</span>
-            <div className="text-base font-mono font-semibold text-rose-400 mt-1">
+          <div className="bg-surface border border-rule rounded-lg p-3">
+            <span className="text-xs font-medium text-muted">Total Withdrawals</span>
+            <div className="text-base num font-semibold text-loss mt-1">
               {formatCurrency(-totalWithdrawals, 'INR')}
             </div>
           </div>
-          <div className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3">
-            <span className="text-[11px] font-medium text-slate-400">Net Capital Added</span>
+          <div className="bg-surface border border-rule rounded-lg p-3">
+            <span className="text-xs font-medium text-muted">Net Capital Added</span>
             <div
-              className={`text-base font-mono font-semibold mt-1 ${
-                netCapitalAdded >= 0 ? 'text-indigo-400' : 'text-amber-400'
+              className={`text-base num font-semibold mt-1 ${
+                netCapitalAdded >= 0 ? 'text-link' : 'text-warn'
               }`}
             >
               {formatCurrency(netCapitalAdded, 'INR', true)}
@@ -151,20 +151,20 @@ export const CapitalEventsModal: React.FC = () => {
         {/* Form: Add Capital Event */}
         <form
           onSubmit={handleSubmit}
-          className="bg-[#0D131F] border border-[#1E2638] rounded-lg p-3.5 space-y-3"
+          className="bg-surface border border-rule rounded-lg p-3.5 space-y-3"
         >
-          <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-            <Plus className="w-3.5 h-3.5 text-indigo-400" />
+          <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
+            <Plus className="w-3.5 h-3.5 text-link" />
             <span>Record Capital Movement</span>
           </div>
 
           {formError && (
-            <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded text-rose-400 text-xs flex items-center justify-between">
+            <div className="p-2.5 bg-loss-soft border border-loss/30 rounded text-loss text-xs flex items-center justify-between">
               <span>{formError}</span>
               <button
                 type="button"
                 onClick={() => setFormError(null)}
-                className="text-rose-400 hover:text-rose-300"
+                className="text-loss hover:text-loss"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -174,15 +174,15 @@ export const CapitalEventsModal: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {/* Event Type */}
             <div>
-              <label className="block text-[11px] font-medium text-slate-400 mb-1">Type</label>
-              <div className="grid grid-cols-2 gap-1 bg-[#161D2E] p-1 rounded-lg border border-[#1E2638]">
+              <label className="block text-xs font-medium text-muted mb-1">Type</label>
+              <div className="grid grid-cols-2 gap-1 bg-hover p-1 rounded-lg border border-rule">
                 <button
                   type="button"
                   onClick={() => setEventType('DEPOSIT')}
                   className={`flex items-center justify-center gap-1 py-1 rounded text-xs font-medium transition-colors ${
                     eventType === 'DEPOSIT'
-                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-gain-soft text-gain font-semibold'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   <ArrowDownLeft className="w-3 h-3" />
@@ -193,8 +193,8 @@ export const CapitalEventsModal: React.FC = () => {
                   onClick={() => setEventType('WITHDRAWAL')}
                   className={`flex items-center justify-center gap-1 py-1 rounded text-xs font-medium transition-colors ${
                     eventType === 'WITHDRAWAL'
-                      ? 'bg-rose-500/20 text-rose-400 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-loss-soft text-loss font-semibold'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   <ArrowUpRight className="w-3 h-3" />
@@ -205,7 +205,7 @@ export const CapitalEventsModal: React.FC = () => {
 
             {/* Amount */}
             <div>
-              <label className="block text-[11px] font-medium text-slate-400 mb-1">Amount (₹)</label>
+              <label className="block text-xs font-medium text-muted mb-1">Amount (₹)</label>
               <input
                 type="number"
                 step="any"
@@ -214,19 +214,19 @@ export const CapitalEventsModal: React.FC = () => {
                 placeholder="5000.00"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full bg-[#161D2E] border border-[#1E2638] rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono"
+                className="field num"
               />
             </div>
 
             {/* Date */}
             <div>
-              <label className="block text-[11px] font-medium text-slate-400 mb-1">Date & Time</label>
+              <label className="block text-xs font-medium text-muted mb-1">Date & Time</label>
               <input
                 type="datetime-local"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-[#161D2E] border border-[#1E2638] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
           </div>
@@ -238,7 +238,8 @@ export const CapitalEventsModal: React.FC = () => {
               placeholder="Optional notes (e.g. Monthly salary injection, payout to bank)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="flex-1 bg-[#161D2E] border border-[#1E2638] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              aria-label="Notes"
+              className="field flex-1"
             />
             <Button
               type="submit"
@@ -253,17 +254,17 @@ export const CapitalEventsModal: React.FC = () => {
 
         {/* Ledger List */}
         <div>
-          <div className="text-xs font-semibold text-slate-300 mb-2">History Log</div>
+          <div className="text-xs font-semibold text-ink-2 mb-2">History Log</div>
           {isLoading ? (
-            <div className="text-center py-6 text-xs text-slate-500">Loading capital history...</div>
+            <div className="text-center py-6 text-xs text-muted">Loading capital history...</div>
           ) : events.length === 0 ? (
-            <div className="text-center py-6 border border-dashed border-[#1E2638] rounded-lg text-xs text-slate-500">
+            <div className="text-center py-6 border border-dashed border-rule rounded-lg text-xs text-muted">
               No capital deposits or withdrawals recorded yet.
             </div>
           ) : (
-            <div className="border border-[#1E2638] rounded-lg overflow-hidden max-h-56 overflow-y-auto">
+            <div className="border border-rule rounded-lg overflow-hidden max-h-56 overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#0D131F] text-slate-400 border-b border-[#1E2638] sticky top-0">
+                <thead className="bg-surface text-muted border-b border-rule sticky top-0">
                   <tr>
                     <th className="py-2 px-3 font-medium">Date</th>
                     <th className="py-2 px-3 font-medium">Type</th>
@@ -272,10 +273,10 @@ export const CapitalEventsModal: React.FC = () => {
                     <th className="py-2 px-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2638]/50">
+                <tbody className="divide-y divide-rule">
                   {events.map((event) => (
-                    <tr key={event.id} className="hover:bg-[#161D2E]/50 transition-colors">
-                      <td className="py-2 px-3 text-slate-300 font-mono text-[11px]">
+                    <tr key={event.id} className="hover:bg-hover transition-colors">
+                      <td className="py-2 px-3 text-ink-2 num text-xs">
                         {new Date(event.event_date).toLocaleString(undefined, {
                           year: 'numeric',
                           month: 'short',
@@ -286,10 +287,10 @@ export const CapitalEventsModal: React.FC = () => {
                       </td>
                       <td className="py-2 px-3">
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium ${
                             event.event_type === 'DEPOSIT'
-                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              ? 'bg-gain-soft text-gain border border-gain/30'
+                              : 'bg-loss-soft text-loss border border-loss/30'
                           }`}
                         >
                           {event.event_type === 'DEPOSIT' ? (
@@ -300,12 +301,12 @@ export const CapitalEventsModal: React.FC = () => {
                           {event.event_type}
                         </span>
                       </td>
-                      <td className="py-2 px-3 font-mono font-medium text-slate-100">
+                      <td className="py-2 px-3 num font-medium text-ink">
                         {event.event_type === 'DEPOSIT'
                           ? formatCurrency(event.amount, 'INR', true)
                           : formatCurrency(-event.amount, 'INR')}
                       </td>
-                      <td className="py-2 px-3 text-slate-400 text-[11px] truncate max-w-xs">
+                      <td className="py-2 px-3 text-muted text-xs truncate max-w-xs">
                         {event.notes || '—'}
                       </td>
                       <td className="py-2 px-3 text-right">
@@ -313,8 +314,9 @@ export const CapitalEventsModal: React.FC = () => {
                           type="button"
                           onClick={() => deleteMutation.mutate(event.id)}
                           disabled={deleteMutation.isPending}
-                          className="text-slate-500 hover:text-rose-400 transition-colors p-1"
+                          className="text-muted hover:text-loss transition-colors p-1"
                           title="Delete record"
+                          aria-label="Delete record"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -328,7 +330,7 @@ export const CapitalEventsModal: React.FC = () => {
         </div>
 
         {/* Modal Footer */}
-        <div className="flex justify-end pt-3 border-t border-[#1E2638]">
+        <div className="flex justify-end pt-3 border-t border-rule">
           <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
             Close
           </Button>

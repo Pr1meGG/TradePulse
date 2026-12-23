@@ -1,3 +1,12 @@
+let amountsHidden = false;
+
+/** Mask rupee amounts everywhere, for sharing a screen. Set by usePreferencesStore. */
+export function setAmountsHidden(hidden: boolean): void {
+  amountsHidden = hidden;
+}
+
+const maskedAmount = (value: number) => `${value < 0 ? '-' : ''}₹••••`;
+
 export function formatCurrency(
   value: number | null | undefined,
   _currency = 'INR',
@@ -7,12 +16,14 @@ export function formatCurrency(
     return '—';
   }
 
-  const formatted = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  const formatted = amountsHidden
+    ? maskedAmount(value)
+    : new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value);
 
   if (showPlus && value > 0) {
     return `+${formatted}`;
@@ -104,4 +115,66 @@ export function formatDateTime(isoString: string | null | undefined): string {
   } catch {
     return isoString;
   }
+}
+
+/** Axis label in Indian units: ₹7.5k, ₹1.2L, ₹3Cr. */
+export function formatCompactInr(value: number): string {
+  if (amountsHidden) return maskedAmount(value);
+  const abs = Math.abs(value);
+  const [divisor, unit] =
+    abs >= 1e7 ? [1e7, 'Cr'] : abs >= 1e5 ? [1e5, 'L'] : abs >= 1e3 ? [1e3, 'k'] : [1, ''];
+  const digits = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 }).format(abs / divisor);
+  return `${value < 0 ? '-' : ''}₹${digits}${unit}`;
+}
+
+/** Short day label, e.g. "18 Dec" or "18 Dec 2026". */
+export function formatDay(isoString: string, withYear = false): string {
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return isoString;
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
+}
+
+/** 24-hour time without seconds, e.g. "13:30". */
+export function formatTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function zonedMidnight(date: string, timeZone: string): number {
+  const wallClock = Date.parse(`${date}T00:00:00Z`);
+  const offsetAt = (instant: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    }).formatToParts(instant);
+    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+    return (
+      Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) -
+      instant
+    );
+  };
+  // Second pass settles days on which the clocks change.
+  const firstGuess = wallClock - offsetAt(wallClock);
+  return wallClock - offsetAt(firstGuess);
+}
+
+/** UTC bounds of a calendar day (YYYY-MM-DD) as experienced in `timeZone`. */
+export function zonedDayRange(date: string, timeZone: string): { start: string; end: string } {
+  const nextDay = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return {
+    start: new Date(zonedMidnight(date, timeZone)).toISOString(),
+    // The API stores microseconds, so close the last millisecond too.
+    end: new Date(zonedMidnight(nextDay, timeZone) - 1).toISOString().replace('.999Z', '.999999Z'),
+  };
 }
