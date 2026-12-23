@@ -9,7 +9,7 @@ TradePulse is a trading journal for reviewing closed trades. I built it for a tr
 - Filter by date, symbol, strategy, side, exit, habit or tag. The same filters apply on the dashboard, ledger and analytics. Export the full set of matching trades to CSV, including matches beyond the current page.
 - Import a hand-kept journal sheet with its comments. Each comment gets its own line in the trade's note.
 - Write your trading plan in Settings and see it beside each trade as you rate it.
-- Review net P&L, profit factor, drawdown and the equity curve for each account. Compare results by strategy and inspect the performance calendar.
+- Open the dashboard on net P&L and win rate, then review profit factor, drawdown and the equity curve for each account. Compare results by strategy and inspect the performance calendar.
 
 The interface displays amounts in INR without currency conversion. Use INR-denominated values for accurate labels.
 
@@ -62,6 +62,10 @@ python -m app.core.backup
 
 To restore, stop the API, move `tradepulse.db` and any `tradepulse.db-wal` and `tradepulse.db-shm` beside it to a safe place, then copy a backup to `tradepulse.db`.
 
+## Put it online
+
+One codebase runs as a public demo with made-up trades, or as a private journal behind a login. [The Vercel guide](docs/deploy-vercel.md) covers both.
+
 ## Share it for a while
 
 With the API running, build the app, serve it, and open a Cloudflare quick tunnel in another terminal. This needs `cloudflared` and no account.
@@ -75,11 +79,18 @@ npm run build && npm run preview
 cloudflared tunnel --url http://localhost:4173
 ```
 
-There is no login. Anyone with the link can read, change and delete the journal, so stop the tunnel when you are done. Each run gets a new link.
+Out of the box there is no login: anyone with the link can read, change and delete the journal. To ask for one, set it once, then start the API in private mode before you open the tunnel. Each tunnel gets a new link, so stop it when you are done.
+
+```sh
+python -m app.manage login
+APP_MODE=private uvicorn app.main:app --port 8000 --no-proxy-headers
+```
+
+In private mode the journal opens only over HTTPS, through the tunnel.
 
 ## Verification
 
-A local run passed 187 pytest tests and 138 Vitest tests.
+A local run passed 288 pytest tests and 153 Vitest tests.
 
 Run `python -m pytest` in `backend/` with the virtual environment active and `npm test` in `frontend/`.
 

@@ -141,3 +141,10 @@ Steps 1 to 3 are useful alone, so v3 can stop there.
 1. Which habits should be ready to tap on day one? Suggested: Overtrade, FOMO, Against trend, Moved SL.
 2. Will it stay on one computer, or be hosted so it opens on a phone anywhere? Hosting needs login first.
 3. Should imported trades count toward the 100? Today only typed trades do.
+
+## As built after the first share, December 2026
+
+- **Win rate** opens beside Net P&L on the dashboard, asked for by the trader. The strip below now shows the average win and loss in its place.
+- **Login and demo:** see [the design](login-demo-deploy.md) and [the Vercel guide](../deploy-vercel.md).
+- **Imports:** a journal row is known by its day and amount, not its row number, so next month's sheet adds new trades. Unreadable amounts and dates are marked as invalid instead of turning into zero. MetaTrader's repeated Time and Price headings are read in order. A file can have 10,000 rows.
+- **Known limit:** if two rows of a sheet share a day and an amount, removing one and importing again cannot tell which was removed. Correcting an amount in the sheet adds the corrected row as a new trade.
