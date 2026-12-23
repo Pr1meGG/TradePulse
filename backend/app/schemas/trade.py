@@ -45,6 +45,7 @@ class ManualTradeCreate(BaseModel):
     # Legacy dated payload fields (kept for backward compatibility)
     date: datetime | None = None
     logic: str | None = None
+    tag_ids: list[str] = Field(default_factory=list, max_length=50)
     # Explicit demo exclusion marker (forces is_progress_eligible=False when True)
     is_demo: bool = False
 

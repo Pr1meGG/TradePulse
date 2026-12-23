@@ -57,7 +57,7 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         ref={panelRef}
         tabIndex={manageFocus ? -1 : undefined}
-        className={`enter-rise relative z-10 flex max-h-[92dvh] w-full flex-col glass rounded-t-[28px] outline-none sm:rounded-[28px] ${widthClass}`}
+        className={`enter-rise relative z-10 flex max-h-[92dvh] w-full flex-col glass rounded-t-[22px] outline-none sm:rounded-[22px] ${widthClass}`}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
           <div className="min-w-0">
@@ -70,7 +70,7 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={dismissDisabled}
-            className="relative -mr-1 -mt-0.5 flex after:absolute after:-inset-1.5 size-8 shrink-0 items-center justify-center rounded-full bg-fill text-muted transition-colors hover:bg-fill-hover hover:text-ink disabled:opacity-40"
+            className="relative -mr-1 -mt-0.5 flex after:absolute after:-inset-1.5 size-8 shrink-0 items-center justify-center rounded-lg bg-fill text-muted transition-colors hover:bg-fill-hover hover:text-ink disabled:opacity-40"
             aria-label="Close modal"
           >
             <X className="size-4" strokeWidth={2.5} />

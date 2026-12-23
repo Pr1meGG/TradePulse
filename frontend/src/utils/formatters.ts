@@ -178,3 +178,16 @@ export function zonedDayRange(date: string, timeZone: string): { start: string; 
     end: new Date(zonedMidnight(nextDay, timeZone) - 1).toISOString().replace('.999Z', '.999999Z'),
   };
 }
+
+/** The calendar day (YYYY-MM-DD) an instant falls on in `timeZone`. */
+export function zonedDay(instant: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(instant));
+}
+
+/** A note of several lines, for a place that has room for one. */
+export const oneLine = (note: string): string => note.trim().split(/\s*\n\s*/).join(' · ');

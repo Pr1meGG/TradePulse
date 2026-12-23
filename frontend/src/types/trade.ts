@@ -3,6 +3,8 @@ export interface Tag {
   account_id?: string;
   name: string;
   color: string;
+  kind?: 'LABEL' | 'HABIT';
+  words?: string | null;
 }
 
 export interface TradeAnnotation {
@@ -59,6 +61,7 @@ export interface ManualTradeCreate {
   result: ExitResult;
   /** The API's name for the note. It is saved as the trade's annotation. */
   logic?: string;
+  tag_ids?: string[];
 }
 
 export interface CapitalEvent {
@@ -97,8 +100,16 @@ export interface TradeFilterState {
   sort_order: 'asc' | 'desc';
 }
 
+/** The part of the ledger's state that every page shares. */
+export type TradeFilters = Partial<
+  Pick<
+    TradeFilterState,
+    'start_date' | 'end_date' | 'day' | 'symbol' | 'trade_type' | 'result' | 'strategy' | 'tag_id' | 'search'
+  >
+>;
+
 /** What another screen can ask the ledger to open with. */
-export type LedgerFilter = Pick<TradeFilterState, 'day' | 'result' | 'strategy' | 'symbol' | 'trade_type'>;
+export type LedgerFilter = Pick<TradeFilterState, 'day' | 'result' | 'strategy' | 'symbol' | 'tag_id' | 'trade_type'>;
 
 export interface TradeAnnotationUpdate {
   notes?: string | null;

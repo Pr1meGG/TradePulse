@@ -47,7 +47,7 @@ export const CapitalEventsModal: React.FC = () => {
     onSuccess: () => {
       invalidateAnalytics();
       addToast({
-        title: `${eventType === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} added successfully`,
+        title: `${eventType === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} added`,
         type: 'success',
       });
       setAmountInput('');
@@ -79,13 +79,13 @@ export const CapitalEventsModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAccountId) {
-      setFormError('Please select a trading account first');
+      setFormError('Choose a book first');
       return;
     }
 
     const parsedAmount = parseFloat(amountInput);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setFormError('Please enter a positive amount');
+      setFormError('Enter an amount above zero');
       return;
     }
 
@@ -118,7 +118,7 @@ export const CapitalEventsModal: React.FC = () => {
       isOpen={isCapitalEventsModalOpen}
       onClose={handleClose}
       title="Manage Capital Added"
-      subtitle="Track cash deposits & withdrawals separately from pure trading performance"
+      subtitle="Deposits and withdrawals do not count towards P&L"
       maxWidth="lg"
     >
       <div className="space-y-5">
@@ -235,7 +235,7 @@ export const CapitalEventsModal: React.FC = () => {
           <div className="flex gap-2 items-center">
             <input
               type="text"
-              placeholder="Optional notes (e.g. Monthly salary injection, payout to bank)"
+              placeholder="e.g. Payout to bank"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               aria-label="Notes"

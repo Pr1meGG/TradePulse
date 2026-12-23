@@ -6,10 +6,12 @@ import { BreakdownExplorer } from '../components/analytics/BreakdownExplorer';
 import { FaceOff } from '../components/analytics/FaceOff';
 import { Scorecard } from '../components/analytics/Scorecard';
 import { StrategyBreakdownSection } from '../components/analytics/StrategyBreakdownSection';
+import { NoMatches, SharedFilterBar } from '../components/filters/SharedFilterBar';
+import { keepBook, useScope } from '../components/filters/useScope';
+import { HabitsPanel } from '../components/habits/HabitsPanel';
 import { DistributionChart } from '../components/dashboard/DistributionChart';
 import { PerformanceCalendar } from '../components/dashboard/PerformanceCalendar';
 import { NoAccountState } from '../components/ui/EmptyState';
-import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
 import type { BreakdownItem } from '../types/analytics';
 import type { LedgerFilter, ResultFilterValue } from '../types/trade';
@@ -30,7 +32,7 @@ const BREAKDOWNS = {
 } as const;
 
 type BreakdownId = keyof typeof BREAKDOWNS;
-type PanelId = 'scorecard' | 'strategies' | 'distribution' | 'calendar' | BreakdownId;
+type PanelId = 'scorecard' | 'habits' | 'strategies' | 'distribution' | 'calendar' | BreakdownId;
 
 const isBreakdown = (panel: PanelId): panel is BreakdownId => panel in BREAKDOWNS;
 
@@ -47,13 +49,6 @@ const LABELS: Record<string, string> = {
 
 const isUnknown = (item: BreakdownItem) => /^(unspecified|n\/a|manual$)/i.test(item.key);
 
-const useBreakdown = (accountId: string | null, dimension: BreakdownId | null) =>
-  useQuery({
-    queryKey: ['analytics', 'breakdowns', accountId, dimension],
-    queryFn: () => analyticsApi.getBreakdowns(accountId!, dimension!),
-    enabled: !!accountId && !!dimension,
-  });
-
 interface BreakdownPanelProps {
   accountId: string;
   dimension: BreakdownId;
@@ -61,7 +56,12 @@ interface BreakdownPanelProps {
 }
 
 const BreakdownPanel = ({ accountId, dimension, onOpenTrades }: BreakdownPanelProps) => {
-  const { data = [], isLoading } = useBreakdown(accountId, dimension);
+  const scope = useScope(accountId);
+  const { data = [], isLoading } = useQuery({
+    queryKey: ['analytics', 'breakdowns', accountId, dimension, ...scope.key],
+    queryFn: () => analyticsApi.getBreakdowns(accountId, dimension, scope.params),
+    placeholderData: keepBook(accountId),
+  });
   const { title, segment } = BREAKDOWNS[dimension];
   const items = data.map((item) => ({
     ...item,
@@ -104,28 +104,44 @@ export const AnalyticsView = ({ onNavigate, onOpenTrades }: AnalyticsViewProps) 
   const { selectedAccountId } = useAccountStore();
   const [picked, setPicked] = useState<PanelId>('scorecard');
 
+  const scope = useScope(selectedAccountId);
+
   const { data: summary, isLoading: isSummaryLoading } = useQuery({
-    queryKey: ['analytics', 'summary', selectedAccountId],
-    queryFn: () => (selectedAccountId ? analyticsApi.getSummary(selectedAccountId) : null),
+    queryKey: ['analytics', 'summary', selectedAccountId, ...scope.key],
+    queryFn: () => (selectedAccountId ? analyticsApi.getSummary(selectedAccountId, scope.params) : null),
+    placeholderData: keepBook(selectedAccountId),
     enabled: !!selectedAccountId,
   });
 
   // Shares the dashboard's equity query.
   const { data: equity } = useQuery({
-    queryKey: ['analytics', 'equity-curve', selectedAccountId],
-    queryFn: () => analyticsApi.getEquityCurve(selectedAccountId!),
+    queryKey: ['analytics', 'equity-curve', selectedAccountId, ...scope.key],
+    queryFn: () => analyticsApi.getEquityCurve(selectedAccountId!, scope.params),
+    placeholderData: keepBook(selectedAccountId),
     enabled: !!selectedAccountId,
   });
-  const { data: sessions } = useBreakdown(selectedAccountId, 'session');
+
+  // Which tabs exist depends on the whole book, so a filter never makes one vanish.
+  const { data: book } = useQuery({
+    queryKey: ['analytics', 'summary', selectedAccountId],
+    queryFn: () => analyticsApi.getSummary(selectedAccountId!),
+    enabled: !!selectedAccountId,
+  });
+  const { data: sessions } = useQuery({
+    queryKey: ['analytics', 'breakdowns', selectedAccountId, 'session'],
+    queryFn: () => analyticsApi.getBreakdowns(selectedAccountId!, 'session'),
+    enabled: !!selectedAccountId,
+  });
 
   if (!selectedAccountId) {
     return <NoAccountState description="Analytics compare the trades inside one book." />;
   }
 
-  const hasDuration = (summary?.avg_duration_seconds ?? 0) > 0;
+  const hasDuration = (book?.avg_duration_seconds ?? 0) > 0;
   const hasSessions = !!sessions?.some((item) => !isUnknown(item));
   const panels: Array<{ id: PanelId; label: string }> = [
     { id: 'scorecard', label: 'Scorecard' },
+    { id: 'habits', label: 'Habits' },
     { id: 'strategies', label: 'Strategies' },
     ...(Object.keys(BREAKDOWNS) as BreakdownId[])
       // Trades typed by hand have no open time, so these two would hold a single row.
@@ -138,15 +154,26 @@ export const AnalyticsView = ({ onNavigate, onOpenTrades }: AnalyticsViewProps) 
 
   return (
     <div className="page">
-      <PageHeader title="Analytics" />
+      <SharedFilterBar accountId={selectedAccountId} title="Analytics" />
       <Tabs label="Analytics view" options={panels} value={panel} onChange={setPicked} />
 
+      {scope.isFiltered && summary?.total_trades === 0 ? (
+        <NoMatches accountId={selectedAccountId} />
+      ) : (
       <div key={panel} className="panel enter-rise">
         {panel === 'scorecard' && (
           <Scorecard
             summary={summary || null}
             isLoading={isSummaryLoading}
             recent={equity?.slice(-40).map((point) => point.trade_pnl)}
+          />
+        )}
+        {panel === 'habits' && (
+          <HabitsPanel
+            key={selectedAccountId}
+            accountId={selectedAccountId}
+            onOpenTrades={onOpenTrades}
+            onManage={onNavigate ? () => onNavigate('tags') : undefined}
           />
         )}
         {panel === 'strategies' && (
@@ -173,6 +200,7 @@ export const AnalyticsView = ({ onNavigate, onOpenTrades }: AnalyticsViewProps) 
           <BreakdownPanel accountId={selectedAccountId} dimension={panel} onOpenTrades={onOpenTrades} />
         )}
       </div>
+      )}
     </div>
   );
 };

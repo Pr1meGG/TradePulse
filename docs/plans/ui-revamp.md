@@ -82,3 +82,7 @@ These informed structure only. No assets or code were copied.
 - No horizontal page scroll at 390, 768 and 1440 px, in light and dark.
 - Body text meets 4.5:1 contrast in both themes.
 - Only synthetic data appears in the repository and screenshots.
+
+## v3
+
+The palette, font, shapes and Trades layout above were replaced on 23 December 2026. See [v3-draft.md](v3-draft.md).

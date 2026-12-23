@@ -1,11 +1,11 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Download, Search, SlidersHorizontal, X } from 'lucide-react';
 import { tagsApi } from '../../api/tagsApi';
 import { tradesApi } from '../../api/tradesApi';
-import type { ResultFilterValue, TradeFilterState } from '../../types/trade';
+import type { ResultFilterValue, TradeFilters } from '../../types/trade';
 import { Button } from '../ui/Button';
-import { formatDay } from '../../utils/formatters';
+import { formatDay, zonedDay, zonedDayRange } from '../../utils/formatters';
 
 const dateOptions = [
   { value: 'ALL', label: 'All dates' },
@@ -16,51 +16,57 @@ const dateOptions = [
 ] as const;
 
 type DatePreset = (typeof dateOptions)[number];
+type FilterUpdate = TradeFilters & { page?: number };
 type AppliedPreset = { preset: DatePreset; start: string; end: string };
 
-const UTC_END_OF_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}T23:59:59(?:\.999(?:999)?)?Z$/;
+/** Half-typed years ("0002") are kept as written, so typing a date is never interrupted. */
+const isHalfTyped = (date: string) => date < '1970';
 
-function toUtcDateString(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
+const dayStart = (date: string, timezone: string) =>
+  isHalfTyped(date) ? `${date}T00:00:00.000Z` : zonedDayRange(date, timezone).start;
 
-function toUtcStartOfDay(dateStr: string): string {
-  return `${dateStr}T00:00:00.000Z`;
-}
+const dayEnd = (date: string, timezone: string) =>
+  isHalfTyped(date) ? `${date}T23:59:59.999999Z` : zonedDayRange(date, timezone).end;
 
-function toUtcEndOfDay(dateStr: string): string {
-  return `${dateStr}T23:59:59.999999Z`;
-}
+const dayOf = (instant: string, timezone: string) =>
+  isHalfTyped(instant) ? instant.slice(0, 10) : zonedDay(instant, timezone);
 
-function presetStart(preset: DatePreset, end: Date): string | undefined {
+/** A preset's bounds, counted in days of the book's timezone. */
+function presetRange(preset: DatePreset, timezone: string): { start: string; end: string } | undefined {
   if (preset.value === 'ALL') return undefined;
-  if (preset.value === 'YTD') return toUtcStartOfDay(`${end.getUTCFullYear()}-01-01`);
-
-  const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
-  start.setUTCDate(start.getUTCDate() - (preset.days - 1));
-  return toUtcStartOfDay(toUtcDateString(start));
+  const today = zonedDay(new Date(), timezone);
+  const first =
+    preset.value === 'YTD'
+      ? `${today.slice(0, 4)}-01-01`
+      : new Date(Date.parse(`${today}T00:00:00Z`) - (preset.days - 1) * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+  return { start: dayStart(first, timezone), end: dayEnd(today, timezone) };
 }
 
 function describeDateRange(
-  { start_date, end_date, day }: TradeFilterState,
+  { start_date, end_date, day }: TradeFilters,
+  timezone: string,
   appliedPreset?: AppliedPreset
 ): { value: DatePreset['value'] | 'CUSTOM'; label?: string } {
   if (day) return { value: 'CUSTOM', label: formatDay(`${day}T12:00:00`, true) };
   if (!start_date && !end_date) return { value: 'ALL' };
-  if (!start_date) return { value: 'CUSTOM', label: `Through ${end_date?.slice(0, 10)}` };
-  if (!end_date) return { value: 'CUSTOM', label: `Since ${start_date.slice(0, 10)}` };
+  if (!start_date) return { value: 'CUSTOM', label: `Through ${dayOf(end_date!, timezone)}` };
+  if (!end_date) return { value: 'CUSTOM', label: `Since ${dayOf(start_date, timezone)}` };
 
   if (appliedPreset?.start === start_date && appliedPreset.end === end_date) {
     return appliedPreset.preset;
   }
-
-  const now = new Date();
-  const today = toUtcDateString(now);
-  if (end_date.slice(0, 10) === today && UTC_END_OF_DAY_PATTERN.test(end_date)) {
-    const preset = dateOptions.find((option) => presetStart(option, now) === start_date);
-    if (preset) return preset;
-  }
-  return { value: 'CUSTOM', label: `${start_date.slice(0, 10)} – ${end_date.slice(0, 10)}` };
+  const preset = dateOptions.find((option) => {
+    const range = presetRange(option, timezone);
+    return range?.start === start_date && range.end === end_date;
+  });
+  return (
+    preset ?? {
+      value: 'CUSTOM',
+      label: `${dayOf(start_date, timezone)} – ${dayOf(end_date, timezone)}`,
+    }
+  );
 }
 
 const resultOptions: ReadonlyArray<{ value: ResultFilterValue; label: string }> = [
@@ -89,22 +95,22 @@ const selectClass = `${fieldClass} truncate`;
 
 interface TradeFilterBarProps {
   accountId: string;
-  filters: TradeFilterState;
-  onFilterChange: (updates: Partial<TradeFilterState>) => void;
+  filters: TradeFilters;
+  /** The book's timezone. Days start and end by its clock. */
+  timezone?: string;
+  onFilterChange: (updates: FilterUpdate) => void;
   onResetFilters: () => void;
-  onExportCsv: () => void;
-  isExporting?: boolean;
-  exportDisabled?: boolean;
+  /** Only the ledger can export. */
+  exportCsv?: { onClick: () => void; isExporting: boolean; disabled: boolean };
 }
 
 export function TradeFilterBar({
   accountId,
   filters,
+  timezone = 'UTC',
   onFilterChange,
   onResetFilters,
-  onExportCsv,
-  isExporting = false,
-  exportDisabled = false,
+  exportCsv,
 }: TradeFilterBarProps) {
   const filterOptionsId = useId();
   const strategyErrorId = useId();
@@ -112,6 +118,27 @@ export function TradeFilterBar({
   const searchInput = useRef<HTMLInputElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [appliedPreset, setAppliedPreset] = useState<AppliedPreset>();
+  const bar = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  // The options lie over the page, so a tap elsewhere or Escape puts them away.
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!bar.current?.contains(event.target as Node)) setFiltersOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setFiltersOpen(false);
+      toggle.current?.focus();
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filtersOpen]);
 
   const {
     data: rawTags,
@@ -128,8 +155,8 @@ export function TradeFilterBar({
     isLoading: isStrategiesLoading,
     isError: isStrategiesError,
   } = useQuery({
-    queryKey: ['trades', 'strategies', accountId, filters.exclude_demo ?? false],
-    queryFn: ({ signal }) => tradesApi.getStrategies(accountId, filters.exclude_demo, signal),
+    queryKey: ['trades', 'strategies', accountId, false],
+    queryFn: ({ signal }) => tradesApi.getStrategies(accountId, undefined, signal),
     enabled: !!accountId,
   });
 
@@ -154,7 +181,12 @@ export function TradeFilterBar({
     return list;
   }, [rawStrategies]);
 
-  const dateRange = describeDateRange(filters, appliedPreset);
+  const tagGroups = [
+    { label: 'Habits', items: tags.filter((tag) => tag.kind === 'HABIT') },
+    { label: 'Tags', items: tags.filter((tag) => tag.kind !== 'HABIT') },
+  ].filter((group) => group.items.length > 0);
+
+  const dateRange = describeDateRange(filters, timezone, appliedPreset);
   const selectedTag = tags.find((tag) => tag.id === filters.tag_id);
   const hasSelectedStrategy =
     !!filters.strategy &&
@@ -169,7 +201,7 @@ export function TradeFilterBar({
   const filterCandidates: Array<{
     name: string;
     label: string | undefined;
-    clear: Partial<TradeFilterState>;
+    clear: FilterUpdate;
   }> = [
     { name: 'search', label: filters.search?.trim() || undefined, clear: { search: undefined } },
     { name: 'date range', label: dateRange.label, clear: { start_date: undefined, end_date: undefined, day: undefined } },
@@ -181,53 +213,55 @@ export function TradeFilterBar({
   ];
 
   const activeFilters = filterCandidates.filter(
-    (filter): filter is { name: string; label: string; clear: Partial<TradeFilterState> } =>
+    (filter): filter is { name: string; label: string; clear: FilterUpdate } =>
       Boolean(filter.label)
   );
 
-  const changeFilters = (updates: Partial<TradeFilterState>) => onFilterChange({ ...updates, page: 1 });
+  const changeFilters = (updates: FilterUpdate) => onFilterChange({ ...updates, page: 1 });
 
   const handlePresetDate = (value: string) => {
     const preset = dateOptions.find((option) => option.value === value);
     if (!preset) return;
 
-    const now = new Date();
-    const start = presetStart(preset, now);
-    const end = start ? toUtcEndOfDay(toUtcDateString(now)) : undefined;
-    setAppliedPreset(start && end ? { preset, start, end } : undefined);
-    changeFilters({ start_date: start, end_date: end, day: undefined });
+    const range = presetRange(preset, timezone);
+    setAppliedPreset(range && { preset, ...range });
+    changeFilters({ start_date: range?.start, end_date: range?.end, day: undefined });
   };
 
   const handleStartDateChange = (value: string) => {
     setAppliedPreset(undefined);
     changeFilters({
-      start_date: value ? toUtcStartOfDay(value) : undefined,
-      ...(filters.day ? { end_date: toUtcEndOfDay(filters.day), day: undefined } : {}),
+      start_date: value ? dayStart(value, timezone) : undefined,
+      ...(filters.day ? { end_date: dayEnd(filters.day, timezone), day: undefined } : {}),
     });
   };
 
   const handleEndDateChange = (value: string) => {
     setAppliedPreset(undefined);
     changeFilters({
-      end_date: value ? toUtcEndOfDay(value) : undefined,
-      ...(filters.day ? { start_date: toUtcStartOfDay(filters.day), day: undefined } : {}),
+      end_date: value ? dayEnd(value, timezone) : undefined,
+      ...(filters.day ? { start_date: dayStart(filters.day, timezone), day: undefined } : {}),
     });
   };
 
-  const startDateValue = filters.day ?? (filters.start_date ? filters.start_date.slice(0, 10) : '');
-  const endDateValue = filters.day ?? (filters.end_date ? filters.end_date.slice(0, 10) : '');
+  const startDateValue = filters.day ?? (filters.start_date ? dayOf(filters.start_date, timezone) : '');
+  const endDateValue = filters.day ?? (filters.end_date ? dayOf(filters.end_date, timezone) : '');
 
   return (
     <section
+      ref={bar}
       aria-label="Trade filters"
-      className={`${
-        filtersOpen
-          ? 'static md:sticky md:top-[var(--app-header-height,3.5rem)]'
-          : 'sticky top-[var(--app-header-height,3.5rem)]'
-      } z-20 min-w-0 rounded-xl card bg-surface p-2.5 sm:p-3 fit:static`}
+      className="card sticky top-[var(--app-header-height,3.5rem)] z-20 min-w-0 rounded-xl bg-surface p-2 lg:flex-1 fit:relative fit:top-0 fit:bg-transparent fit:p-0 fit:shadow-none"
     >
-      <div className="grid grid-cols-2 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto_auto] sm:gap-2">
-        <div className="relative col-span-full sm:col-span-1">
+      <div
+        className={`grid grid-cols-2 items-center gap-2 ${
+          exportCsv
+            ? 'sm:grid-cols-[minmax(0,1fr)_9.5rem_auto_auto]'
+            : 'sm:grid-cols-[minmax(0,1fr)_9.5rem_auto]'
+        }`}
+      >
+        {/* On a phone the search belongs to the ledger, so figures start higher elsewhere. */}
+        <div className={`relative col-span-full sm:col-span-1 ${exportCsv ? '' : 'max-sm:hidden'}`}>
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <input
             ref={searchInput}
@@ -244,7 +278,7 @@ export function TradeFilterBar({
           aria-label="Date range"
           value={dateRange.value}
           onChange={(event) => handlePresetDate(event.target.value)}
-          className={`${selectClass} col-span-full sm:col-span-1`}
+          className={`${selectClass} ${exportCsv ? 'col-span-full sm:col-span-1' : ''}`}
         >
           {dateOptions.map(({ value, label }) => (
             <option key={value} value={value}>
@@ -259,6 +293,7 @@ export function TradeFilterBar({
         </select>
 
         <Button
+          ref={toggle}
           type="button"
           variant="outline"
           size="sm"
@@ -271,29 +306,31 @@ export function TradeFilterBar({
         >
           Filters
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          isLoading={isExporting}
-          disabled={exportDisabled || isExporting}
-          onClick={onExportCsv}
-          title={
-            exportDisabled
-              ? 'Wait for the current ledger page to finish loading before exporting'
-              : 'Download CSV for the current visible ledger page'
-          }
-          className="h-10 min-w-0 justify-center whitespace-nowrap"
-          leftIcon={<Download aria-hidden="true" className="size-4 text-muted" />}
-        >
-          {isExporting ? 'Exporting' : 'Export CSV'}
-        </Button>
+        {exportCsv && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isLoading={exportCsv.isExporting}
+            disabled={exportCsv.disabled || exportCsv.isExporting}
+            onClick={exportCsv.onClick}
+            title={
+              exportCsv.disabled
+                ? 'Wait for the trades to finish loading'
+                : 'Save every trade that matches these filters'
+            }
+            className="h-10 min-w-0 justify-center whitespace-nowrap"
+            leftIcon={<Download aria-hidden="true" className="size-4 text-muted" />}
+          >
+            {exportCsv.isExporting ? 'Exporting' : 'Export CSV'}
+          </Button>
+        )}
       </div>
 
       <div
         id={filterOptionsId}
         hidden={!filtersOpen}
-        className="mt-2 grid grid-cols-2 gap-1.5 border-t border-rule pt-2 sm:grid-cols-3 sm:gap-2 lg:grid-cols-7"
+        className="glass enter-fade absolute inset-x-0 top-full z-10 mt-2 grid grid-cols-2 gap-2 rounded-xl p-3 sm:grid-cols-3 xl:grid-cols-7"
       >
         <label className="block min-w-0">
           <span className="mb-1 block text-xs text-muted">Result</span>
@@ -350,7 +387,7 @@ export function TradeFilterBar({
             value={filters.trade_type || ''}
             onChange={(event) =>
               changeFilters({
-                trade_type: (event.target.value || undefined) as TradeFilterState['trade_type'],
+                trade_type: (event.target.value || undefined) as TradeFilters['trade_type'],
               })
             }
             className={selectClass}
@@ -378,7 +415,7 @@ export function TradeFilterBar({
 
         <div className="col-span-full min-w-0 sm:col-span-1">
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs text-muted">Tag</span>
+            <span className="mb-1 block text-xs text-muted">Habit or tag</span>
             <select
               value={filters.tag_id || ''}
               aria-describedby={isTagsError ? tagErrorId : undefined}
@@ -386,15 +423,19 @@ export function TradeFilterBar({
               className={selectClass}
             >
               <option value="">
-                {isTagsLoading && tags.length === 0 ? 'Loading…' : 'All tags'}
+                {isTagsLoading && tags.length === 0 ? 'Loading…' : 'All habits and tags'}
               </option>
               {filters.tag_id && !selectedTag && (
                 <option value={filters.tag_id}>{missingTagLabel}</option>
               )}
-              {tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name}
-                </option>
+              {tagGroups.map(({ label, items }) => (
+                <optgroup key={label} label={label}>
+                  {items.map((tag) => (
+                    <option key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -429,7 +470,7 @@ export function TradeFilterBar({
       </div>
 
       {activeFilters.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-rule pt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {activeFilters.map(({ name, label, clear }) => (
             <button
               key={name}

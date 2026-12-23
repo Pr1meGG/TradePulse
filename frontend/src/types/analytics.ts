@@ -94,3 +94,30 @@ export interface DistributionBin {
   label: string;
   is_positive: boolean;
 }
+
+export interface HabitMention {
+  trade_id: string;
+  close_time: string;
+  net_pnl: number;
+  note: string;
+}
+
+export interface HabitItem {
+  tag_id: string;
+  name: string;
+  color: string;
+  words: string | null;
+  trade_count: number;
+  net_pnl: number;
+  win_rate: number | null;
+  average_pnl: number | null;
+  /** Places of its trades in HabitReport.points. */
+  positions: number[];
+  mentions: HabitMention[];
+}
+
+export interface HabitReport {
+  net_pnl: number;
+  points: Array<{ close_time: string; pnl: number }>;
+  habits: HabitItem[];
+}

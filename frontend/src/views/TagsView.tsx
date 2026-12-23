@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAccountStore } from '../stores/useAccountStore';
-import { tagsApi } from '../api/tagsApi';
+import { tagsApi, type TagCreate, type TagUpdate } from '../api/tagsApi';
 import type { Tag } from '../types/trade';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -23,7 +23,13 @@ const PRESET_COLORS = [
   '#64748B', // Slate
 ];
 
+const NOT_A_HABIT = { isHabit: false, words: '' };
+
 interface TagFormProps {
+  isHabit: boolean;
+  words: string;
+  onHabitChange: (isHabit: boolean) => void;
+  onWordsChange: (words: string) => void;
   name: string;
   color: string;
   submitLabel: string;
@@ -35,6 +41,10 @@ interface TagFormProps {
 }
 
 const TagForm: React.FC<TagFormProps> = ({
+  isHabit,
+  words,
+  onHabitChange,
+  onWordsChange,
   name,
   color,
   submitLabel,
@@ -56,6 +66,27 @@ const TagForm: React.FC<TagFormProps> = ({
         className="field"
       />
     </Field>
+    <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm text-ink">
+      <input
+        type="checkbox"
+        checked={isHabit}
+        onChange={(e) => onHabitChange(e.target.checked)}
+        className="size-5 accent-accent"
+      />
+      This is a habit. Show what it costs.
+    </label>
+    {isHabit && (
+      <Field label="Words in your notes" hint="Separate them with commas. They find trades to check.">
+        <input
+          type="text"
+          maxLength={200}
+          placeholder="e.g. fomo, chased"
+          value={words}
+          onChange={(e) => onWordsChange(e.target.value)}
+          className="field"
+        />
+      </Field>
+    )}
     <div role="group" aria-labelledby="tag-color-label">
       <span id="tag-color-label" className="mb-1.5 block text-sm font-medium text-ink">
         Color
@@ -96,10 +127,12 @@ export const TagsView: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [tagName, setTagName] = useState('');
   const [tagColor, setTagColor] = useState('#3B82F6');
+  const [habit, setHabit] = useState(NOT_A_HABIT);
 
   const [editingTag, setEditingTag] = useState<Tag | null>(null);
   const [editTagName, setEditTagName] = useState('');
   const [editTagColor, setEditTagColor] = useState('#3B82F6');
+  const [editHabit, setEditHabit] = useState(NOT_A_HABIT);
 
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null);
 
@@ -110,7 +143,7 @@ export const TagsView: React.FC = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; color: string }) => {
+    mutationFn: (data: Omit<TagCreate, 'account_id'>) => {
       if (!selectedAccountId) throw new Error('No account selected');
       return tagsApi.createTag(selectedAccountId, data);
     },
@@ -121,17 +154,18 @@ export const TagsView: React.FC = () => {
       // Refresh any open trade drawer so renamed/removed tags render correctly
       queryClient.invalidateQueries({ queryKey: ['trade'] });
       setIsCreateModalOpen(false);
+      setHabit(NOT_A_HABIT);
       setTagName('');
       setTagColor('#3B82F6');
       addToast({
-        title: 'Tag Created',
-        description: 'New strategy tag added to this account.',
+        title: 'Tag added',
+        description: 'You can now put it on trades in this book.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Creation Failed',
+        title: 'Not created',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -139,9 +173,9 @@ export const TagsView: React.FC = () => {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ tagId, name, color }: { tagId: string; name: string; color: string }) => {
+    mutationFn: ({ tagId, ...data }: { tagId: string } & TagUpdate) => {
       if (!selectedAccountId) throw new Error('No account selected');
-      return tagsApi.updateTag(tagId, { name, color }, selectedAccountId);
+      return tagsApi.updateTag(tagId, data, selectedAccountId);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tags', selectedAccountId] });
@@ -151,14 +185,14 @@ export const TagsView: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['trade'] });
       setEditingTag(null);
       addToast({
-        title: 'Tag Updated',
-        description: 'Strategy tag successfully updated.',
+        title: 'Tag saved',
+        description: 'Trades with this tag show the change.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Update Failed',
+        title: 'Not saved',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -178,14 +212,14 @@ export const TagsView: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['trade'] });
       setTagToDelete(null);
       addToast({
-        title: 'Tag Deleted',
-        description: 'Strategy tag removed from account.',
+        title: 'Tag deleted',
+        description: 'It is off every trade in this book.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Deletion Failed',
+        title: 'Not deleted',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -199,13 +233,18 @@ export const TagsView: React.FC = () => {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tagName.trim()) return;
-    createMutation.mutate({ name: tagName.trim(), color: tagColor });
+    createMutation.mutate({
+      name: tagName.trim(),
+      color: tagColor,
+      ...(habit.isHabit && { kind: 'HABIT', words: habit.words.trim() || null }),
+    });
   };
 
   const handleOpenEdit = (tag: Tag) => {
     setEditingTag(tag);
     setEditTagName(tag.name);
     setEditTagColor(tag.color);
+    setEditHabit({ isHabit: tag.kind === 'HABIT', words: tag.words ?? '' });
   };
 
   const handleUpdate = (e: React.FormEvent) => {
@@ -215,6 +254,10 @@ export const TagsView: React.FC = () => {
       tagId: editingTag.id,
       name: editTagName.trim(),
       color: editTagColor,
+      ...((editHabit.isHabit || editingTag.kind === 'HABIT') && {
+        kind: editHabit.isHabit ? 'HABIT' : 'LABEL',
+        words: editHabit.words.trim() || null,
+      }),
     });
   };
 
@@ -248,7 +291,10 @@ export const TagsView: React.FC = () => {
             {tags.map((tag) => (
               <li key={tag.id} className="flex items-center gap-3 py-1.5">
                 <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden="true" />
-                <span className="min-w-0 flex-1 break-words font-medium text-ink">{tag.name}</span>
+                <span className="min-w-0 flex-1 break-words font-medium text-ink">
+                  {tag.name}
+                  {tag.kind === 'HABIT' && <span className="ml-2 text-xs font-medium text-warn">Habit</span>}
+                </span>
                 <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(tag)} aria-label={`Edit tag ${tag.name}`}>
                   Edit
                 </Button>
@@ -268,6 +314,9 @@ export const TagsView: React.FC = () => {
         size="sm"
       >
         <TagForm
+          {...habit}
+          onHabitChange={(isHabit) => setHabit((current) => ({ ...current, isHabit }))}
+          onWordsChange={(words) => setHabit((current) => ({ ...current, words }))}
           name={tagName}
           color={tagColor}
           submitLabel={createMutation.isPending ? 'Creating...' : 'Create Tag'}
@@ -287,9 +336,12 @@ export const TagsView: React.FC = () => {
         size="sm"
       >
         <TagForm
+          {...editHabit}
+          onHabitChange={(isHabit) => setEditHabit((current) => ({ ...current, isHabit }))}
+          onWordsChange={(words) => setEditHabit((current) => ({ ...current, words }))}
           name={editTagName}
           color={editTagColor}
-          submitLabel={updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+          submitLabel={updateMutation.isPending ? 'Saving...' : 'Save changes'}
           isPending={updateMutation.isPending}
           onNameChange={setEditTagName}
           onColorChange={setEditTagColor}

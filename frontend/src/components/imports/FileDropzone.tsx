@@ -22,12 +22,12 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     const ext = file.name.match(/\.[^.]+$/)?.[0].toLowerCase();
     if (ext === '.xls') {
       setError(
-        'Legacy binary .xls files are not supported (openpyxl only reads .xlsx). Please re-save your file as .xlsx or .csv.'
+        'Old .xls files cannot be read. Save the file as .xlsx or .csv and try again.'
       );
       return;
     }
     if (!ext || !['.xlsx', '.csv'].includes(ext)) {
-      setError('Unsupported file extension. Please select an .xlsx or .csv file.');
+      setError('This file type cannot be read. Choose an .xlsx or .csv file.');
       return;
     }
 

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -103,3 +105,36 @@ class DistributionBin(BaseModel):
 
 # Alias for backward compatibility
 DistributionResponse = DistributionBin
+
+
+class HabitMention(BaseModel):
+    """A trade whose note names the habit but does not carry its tag."""
+
+    trade_id: str
+    close_time: datetime
+    net_pnl: float
+    note: str
+
+
+class HabitItem(BaseModel):
+    tag_id: str
+    name: str
+    color: str
+    words: str | None = None
+    trade_count: int
+    net_pnl: float
+    win_rate: float | None = None
+    average_pnl: float | None = None
+    positions: list[int]  # Places of its trades in HabitReport.points
+    mentions: list[HabitMention]
+
+
+class HabitPoint(BaseModel):
+    close_time: datetime
+    pnl: float
+
+
+class HabitReport(BaseModel):
+    net_pnl: float
+    points: list[HabitPoint]
+    habits: list[HabitItem]

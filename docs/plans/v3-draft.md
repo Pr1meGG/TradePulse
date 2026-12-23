@@ -1,14 +1,28 @@
-# TradePulse v3 draft
+# TradePulse v3
 
-Status: draft for review, 23 December 2026. Nothing here is built.
+Status, 23 December 2026: steps 1 to 4 and the new look are built on branch `v3`. Steps 5 and 6 are not. The build before v3 is tagged `bef`.
+
+## As built
+
+- **Look.** Near-black panels with a one-pixel ring, indigo for what can be pressed, green and red for money, amber for habits, sky for progress and trailing stops. Buttons and tabs are rounded rectangles. The font is Manrope, under the SIL Open Font License. This replaces the Apple-style palette and the "leave" rows for purple and Manrope below, at the owner's request.
+- **Habits.** A tag has a `kind` (label or habit) and `words`. `GET /analytics/habits` returns every habit, its totals, its places in the running total, and untagged trades whose notes contain its words. The browser draws both lines from one list of results. Old mistake categories became habits; the old column is kept.
+- **Trades.** From 1024 px wide the open trade sits beside the list. Up and down arrows move through it. An unsaved review is saved when moving on.
+- **Assets.** The habit icons, the empty-state drawing and the logo are original. No TraderSync file, picture, icon, code or text is in the repository.
+- **CSV export.** The file holds every trade that matches the filters, with its note, plan rating, habits and tags.
+- **Changed from the draft.** Habits has its own endpoint in place of `equity?exclude_tag=` and a breakdown dimension. A narrow list replaces the table while a trade is open; the table returns when it closes.
+- **Shared filter bar.** Dashboard, Trades and Analytics show one bar. Its choices stay as you move between pages and clear on reload. A chart tap opens Trades with an extra filter, which goes when you leave unless you change a filter there. Every figure uses the ledger's own query, and dates follow the book's timezone.
+- **Imported comments.** The journal parser reads every comment column and puts each comment on its own line. A second sheet and an unusual result word are named on the last lines.
+- **Habits of your own.** Add habit takes any name, on the Habits page and wherever a trade is tagged.
+- **Trading plan.** A book has a free-text plan, set in Settings and shown beside the plan rating of an open trade.
+- **Not built.** Rules checked per trade, the day summary in the open trade, and login.
 
 ## What v3 is
 
-v2 answers "how much did I make?". v3 answers "which habit is costing me, and what happens if I stop?". The reference is [TraderSync](https://tradersync.com/), measured on its public home and trading journal pages at 1440 × 900. We take its structure and density. We do not take its code, words, pictures, logo or purple.
+v2 answers "how much did I make?". v3 answers "which habit is costing me, and what happens if I stop?". The reference is [TraderSync](https://tradersync.com/), measured on six public pages at 1440 × 900: home, trading journal, app, Cypher, backtester and pricing. We take its structure, density and colour roles. We do not take its code, words, pictures, icons or logo.
 
 Three things change. Trades becomes a list with the open trade beside it, so reading ten trades no longer means opening and closing a drawer ten times. One filter bar stays put across Dashboard, Trades and Analytics. A new Habits view totals what each tagged habit cost.
 
-It builds on what exists: the FastAPI service, the tag tables, the trade detail content, the calendar, and the breakdown endpoint. The Apple-style dark palette from v2 stays.
+It builds on what exists: the FastAPI service, the tag tables, the trade detail content, the calendar, and the breakdown endpoint.
 
 ## What TraderSync does
 
@@ -50,8 +64,8 @@ The app screens on these pages are marketing mock-ups. The signed-in app was not
 | Finding in a sentence | Change: fixed arithmetic with its sample size, no AI. |
 | Price chart, fills, replay, Level 2 | Leave. The journal does not record prices. |
 | 11 px text | Leave. 13 px is the smallest here, and phones are the main device. |
-| Purple accent and glow | Leave. Blue marks what can be pressed. |
-| Manrope | Leave. The system font is San Francisco on Apple devices and downloads nothing. |
+| Purple accent and glow | Take the role, with our own values: one indigo for what can be pressed, one faint glow at the top. |
+| Manrope | Take. It is open-licensed, and only the Latin files download. |
 
 ## Screens
 
@@ -92,7 +106,7 @@ Two rules the data can already check: most trades in a day, and stop after a set
 | `tag` as a breakdown dimension and a trade filter | `analytics` and `trades` services |
 | Running total without a tag | `GET /analytics/equity?exclude_tag=` |
 | Two rule fields on a book, and days kept | `accounts`, `analytics` |
-| CSV export of every filtered trade | `trades` export; today it covers one page |
+| CSV export of every filtered trade | `trades` export; built |
 | Login, before anyone hosts it online | Not designed yet; see the questions below |
 
 Python and SQLite stay. A single-user journal gains nothing from a second language or a document database. PostgreSQL becomes worth it when several people share one hosted copy.

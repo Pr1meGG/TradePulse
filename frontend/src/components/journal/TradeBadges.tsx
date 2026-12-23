@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { HabitIcon } from '../habits/HabitIcon';
 import { Badge } from '../ui/Badge';
 import type { Tag, Trade } from '../../types/trade';
 
@@ -20,7 +21,7 @@ export const SideBadge: React.FC<{ tradeType: Trade['trade_type'] }> = ({ tradeT
 export const ResultBadge: React.FC<{ result: string | null | undefined }> = ({ result }) => {
   if (result === 'TP') return <Badge variant="gain">TP</Badge>;
   if (result === 'SL') return <Badge variant="loss">SL</Badge>;
-  if (result === 'TRAILING_SL') return <Badge variant="warn">Trailing SL</Badge>;
+  if (result === 'TRAILING_SL') return <Badge variant="info">Trailing SL</Badge>;
   if (result === 'MANUAL_CLOSE') return <Badge variant="outline">Manual close</Badge>;
   return <Badge>Unclassified</Badge>;
 };
@@ -32,8 +33,12 @@ export const StrategyChip: React.FC<{ strategy: string | null | undefined }> = (
 };
 
 export const TagChip: React.FC<{ tag: Tag }> = ({ tag }) => (
-  <Badge>
-    <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden="true" />
+  <Badge variant={tag.kind === 'HABIT' ? 'warn' : 'neutral'}>
+    {tag.kind === 'HABIT' ? (
+      <HabitIcon name={tag.name} className="size-3.5" />
+    ) : (
+      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden="true" />
+    )}
     <span>{tag.name}</span>
   </Badge>
 );

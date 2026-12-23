@@ -297,7 +297,8 @@ describe('TradeTable Component', () => {
     expect(screen.getAllByText('+₹40.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹0.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+₹12.34').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Unspecified Symbol').length).toBeGreaterThan(0);
+    // A trade without a symbol is listed by its date.
+    expect(screen.queryByText('Unspecified Symbol')).not.toBeInTheDocument();
   });
 
   it('triggers onSelectTrade when a row is clicked', () => {

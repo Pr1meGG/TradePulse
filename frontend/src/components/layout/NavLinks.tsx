@@ -44,10 +44,10 @@ export function NavLinks({ label, active, tradeCount, className, onSelect }: Nav
   }, [target, tradeCount]);
 
   const cell =
-    'flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm font-semibold max-md:min-h-12 lg:px-4';
+    'flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold max-md:min-h-12 lg:px-4';
 
   return (
-    <nav aria-label={label} className={`rounded-full max-md:p-1 ${className}`}>
+    <nav aria-label={label} className={`rounded-2xl max-md:p-1 ${className}`}>
       <div
         ref={row}
         data-tone={target}

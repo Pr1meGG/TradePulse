@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { accountsApi } from '../../api/accountsApi';
 import { analyticsApi } from '../../api/analyticsApi';
+import { keepBook, useScope } from '../filters/useScope';
 import type { CalendarDayStats } from '../../types/analytics';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -44,18 +45,20 @@ export const PerformanceCalendar: React.FC<PerformanceCalendarProps> = ({
   const isYear = span === 'year';
   const [picked, setPicked] = useState<MonthRef | null>(null);
 
+  const scope = useScope(accountId);
   // Shares the dashboard's equity query, to open on the month last traded.
   const { data: equity, isPending: isEquityPending } = useQuery({
-    queryKey: ['analytics', 'equity-curve', accountId],
-    queryFn: () => analyticsApi.getEquityCurve(accountId),
+    queryKey: ['analytics', 'equity-curve', accountId, ...scope.key],
+    queryFn: () => analyticsApi.getEquityCurve(accountId, scope.params),
+    placeholderData: keepBook(accountId),
     enabled: !!accountId,
   });
   const lastTraded = equity?.[equity.length - 1]?.timestamp;
   const { year, month } = picked ?? monthOf(lastTraded ? new Date(lastTraded) : new Date());
 
   const { data: days = [] } = useQuery({
-    queryKey: ['analytics', 'calendar', accountId, year, month],
-    queryFn: () => analyticsApi.getCalendar(accountId, year, month),
+    queryKey: ['analytics', 'calendar', accountId, year, month, ...scope.key],
+    queryFn: () => analyticsApi.getCalendar(accountId, year, month, scope.params),
     enabled: !!accountId && !isEquityPending && !isYear,
   });
 

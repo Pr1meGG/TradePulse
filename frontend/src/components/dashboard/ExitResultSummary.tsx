@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi } from '../../api/analyticsApi';
+import { keepBook, useScope } from '../filters/useScope';
 import type { ExitResultKey } from '../../types/analytics';
 import { Card, CardHeader } from '../ui/Card';
 import { DivergingBar, Pnl } from '../ui/Pnl';
@@ -20,9 +21,11 @@ const BUCKETS: Array<{ key: ExitResultKey; label: string; hint: string }> = [
 ];
 
 export const ExitResultSummary: React.FC<ExitResultSummaryProps> = ({ accountId }) => {
+  const scope = useScope(accountId);
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ['analytics', 'breakdowns', accountId, 'result'],
-    queryFn: () => analyticsApi.getBreakdowns(accountId, 'result'),
+    queryKey: ['analytics', 'breakdowns', accountId, 'result', ...scope.key],
+    queryFn: () => analyticsApi.getBreakdowns(accountId, 'result', scope.params),
+    placeholderData: keepBook(accountId),
     enabled: !!accountId,
   });
 

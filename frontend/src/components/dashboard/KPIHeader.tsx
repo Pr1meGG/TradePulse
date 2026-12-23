@@ -63,7 +63,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
       <div className="flex min-w-0 flex-col justify-between gap-3 harbour rounded-xl bg-harbour px-5 py-4 text-white">
         <div className="flex flex-wrap items-end justify-between gap-x-4">
           <div>
-            <h1 className="text-sm text-white/80">Net P&amp;L</h1>
+            <h1 className="text-sm text-white/90">Net P&amp;L</h1>
             <p className="num text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.25rem]">
               {hideAmounts ? (
                 formatCurrency(summary.net_pnl, currency, true)
@@ -72,7 +72,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
               )}
             </p>
           </div>
-          <p className="num pb-1 text-sm text-white/80">
+          <p className="num pb-1 text-sm text-white/90">
             <strong className="font-semibold text-white">{formatNumber(summary.total_trades, 0)}</strong> closed trades
           </p>
         </div>
@@ -84,7 +84,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({
                 style={{ width: `${manualCount}%` }}
               />
             </div>
-            <p className="num mt-1.5 text-xs text-white/80">
+            <p className="num mt-1.5 text-xs text-white/90">
               {manualCount} / {MANUAL_GOAL} manual trades entered
             </p>
           </div>

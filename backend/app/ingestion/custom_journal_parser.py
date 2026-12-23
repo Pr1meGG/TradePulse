@@ -1,7 +1,7 @@
 import csv
 import io
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 import openpyxl
@@ -35,6 +35,25 @@ _RESULT_WORDS = {
 def _text(row: Any, index: int) -> str:
     value = row[index] if len(row) > index else None
     return value.strip() if isinstance(value, str) else ""
+
+
+def _comments(row: Any) -> list[str]:
+    """His comments, from the columns after P/L. Month names there belong to a table of totals."""
+    found = []
+    for value in row[5:11]:
+        if isinstance(value, time):
+            value = f"{value.hour}:{value.minute:02d}"  # Excel reads "2:38" as a clock time.
+        if isinstance(value, str) and value.strip() and value.strip().lower() not in _MONTHS:
+            found.append(_tidy(value))
+    return found
+
+
+def _tidy(text: str) -> str:
+    """His words with even spacing and a capital first letter."""
+    text = " ".join(text.split()).replace(" ,", ",").strip(" ,")
+    if re.match(r"1:\d", text):
+        return f"Risk to reward {text}"
+    return text[:1].upper() + text[1:]
 
 
 def _exit_result(word: str) -> str | None:
@@ -223,25 +242,18 @@ class CustomJournalParser(BaseTradeParser):
                     )
 
                     ticket = f"JRNL_{sheet.title[:4].strip()}_{day.year if day else 0}_{row_idx:04d}"
-                    comments = [text for text in (_text(row, i) for i in range(5, 9)) if text]
+                    comments = _comments(row)
                     trade_type = _side(outcome, *comments[:1])
                     symbol = None
                     result = _exit_result(result_word)
                     strategy = "radar" if any("radar" in c.lower() for c in comments) else None
-                    combined_notes = (
-                        " | ".join(
-                            filter(
-                                None,
-                                [
-                                    # Tells the sheets of one workbook apart.
-                                    sheet.title.strip() if sheet_index else "",
-                                    "" if result else result_word,
-                                    *comments,
-                                ],
-                            )
-                        )
-                        or None
-                    )
+                    lines = list(comments)
+                    if result_word and not result:
+                        word = "BEP" if result_word.lower() == "bep" else result_word
+                        lines.append(f"Result: {word}")
+                    if sheet_index:  # Tells the sheets of one workbook apart.
+                        lines.append(f"Sheet: {sheet.title.strip()}")
+                    combined_notes = "\n".join(lines) or None
 
                     validation_errors = RowValidator.validate_candidate(
                         ticket=ticket,

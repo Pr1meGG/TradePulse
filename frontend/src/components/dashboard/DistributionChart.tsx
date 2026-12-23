@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi } from '../../api/analyticsApi';
+import { keepBook, useScope } from '../filters/useScope';
 import { Card, CardHeader } from '../ui/Card';
 import { Skeleton } from '../ui/Skeleton';
 import { Tabs } from '../ui/Tabs';
@@ -26,9 +27,11 @@ export const DistributionChart: React.FC<DistributionChartProps> = ({
 }) => {
   const [detail, setDetail] = useState<keyof typeof DETAIL>('normal');
   const [active, setActive] = useState<number | null>(null);
+  const scope = useScope(accountId);
   const { data: bins = [], isLoading } = useQuery({
-    queryKey: ['analytics', 'distribution', accountId, DETAIL[detail]],
-    queryFn: () => analyticsApi.getDistribution(accountId, DETAIL[detail]),
+    queryKey: ['analytics', 'distribution', accountId, DETAIL[detail], ...scope.key],
+    queryFn: () => analyticsApi.getDistribution(accountId, DETAIL[detail], scope.params),
+    placeholderData: keepBook(accountId),
     enabled: !!accountId,
   });
 

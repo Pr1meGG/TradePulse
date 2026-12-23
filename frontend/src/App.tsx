@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useAccountStore } from './stores/useAccountStore';
 import { accountsApi } from './api/accountsApi';
@@ -6,6 +6,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import type { NavDestination, NavNavigateOptions } from './components/layout/navigation';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Skeleton } from './components/ui/Skeleton';
+import { useFilterStore } from './stores/useFilterStore';
 import { useToastStore } from './stores/useToastStore';
 import { usePreferencesStore } from './stores/usePreferencesStore';
 import type { LedgerFilter } from './types/trade';
@@ -46,7 +47,6 @@ const AppContent: React.FC = () => {
     accountId: string;
     tradeId: string;
   } | null>(null);
-  const [ledgerRequest, setLedgerRequest] = useState<LedgerFilter | null>(null);
 
   const { selectedAccountId, setSelectedAccountId, isQuickJumpOpen, setQuickJumpOpen } =
     useAccountStore();
@@ -112,25 +112,24 @@ const AppContent: React.FC = () => {
       setOverviewResetKey((k) => k + 1);
     }
 
-    setLedgerRequest(null);
+    useFilterStore.getState().endDrill();
     setActiveDestination(next);
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 
-  const openLedger = (filter: LedgerFilter) => {
-    handleNavigate('trades');
-    setLedgerRequest(filter);
-  };
-
   // The calendar groups by the account's timezone, so the ledger must too.
   const accountTimezone = accounts.find((a) => a.id === selectedAccountId)?.source_timezone;
-  const ledgerFilter = useMemo(() => {
-    if (!ledgerRequest?.day) return ledgerRequest ?? undefined;
-    const { start, end } = zonedDayRange(ledgerRequest.day, accountTimezone || 'UTC');
-    return { ...ledgerRequest, start_date: start, end_date: end };
-  }, [ledgerRequest, accountTimezone]);
+  const openLedger = (filter: LedgerFilter) => {
+    if (!selectedAccountId) return;
+    handleNavigate('trades');
+    const range = filter.day ? zonedDayRange(filter.day, accountTimezone || 'UTC') : undefined;
+    useFilterStore.getState().openDrill(selectedAccountId, {
+      ...filter,
+      ...(range && { start_date: range.start, end_date: range.end }),
+    });
+  };
 
   const handleSelectTrade = (tradeId: string | null) => {
     setSelectedTradeId(tradeId);
@@ -153,10 +152,9 @@ const AppContent: React.FC = () => {
       )}
       {activeDestination === 'trades' && (
         <TradesView
-          key={`trades-ledger-${selectedAccountId || ''}-${ledgerRequest ? JSON.stringify(ledgerRequest) : ''}`}
+          key={`trades-ledger-${selectedAccountId || ''}`}
           selectedTradeId={selectedTradeId}
           onSelectTrade={setSelectedTradeId}
-          initialFilter={ledgerFilter}
         />
       )}
       {activeDestination === 'imports' && <ImportsView />}

@@ -108,10 +108,9 @@ describe('Header & AppLayout Navigation', () => {
 
     vi.mocked(accountsApi.getAccounts).mockResolvedValue(testAccounts);
     vi.mocked(tagsApi.getTags).mockResolvedValue([]);
-    vi.mocked(analyticsApi.getSummary).mockImplementation(async (params) => {
-      const id = typeof params === 'string' ? params : params.account_id;
-      return id === 'acc-1' ? makeSummary(28) : makeSummary(3);
-    });
+    vi.mocked(analyticsApi.getSummary).mockImplementation(async (id) =>
+      id === 'acc-1' ? makeSummary(28) : makeSummary(3)
+    );
   });
 
   const renderLayout = (activeDestination: 'dashboard' | 'trades' | 'analytics' | 'imports' = 'dashboard') => {
@@ -187,7 +186,7 @@ describe('Header & AppLayout Navigation', () => {
   it('opens Register Trade modal from + Trade and resets dashboard from brand button', async () => {
     const { onNavigate } = renderLayout('trades');
 
-    fireEvent.click(screen.getByRole('button', { name: 'TradePulse — reset to Dashboard overview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'TradePulse, go to the dashboard' }));
     expect(onNavigate).toHaveBeenCalledWith('dashboard', { resetOverview: true });
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Trade' }));

@@ -6,6 +6,7 @@ export interface Account {
   currency: string;
   source_timezone: string;
   initial_balance: number | null;
+  plan?: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -27,5 +28,6 @@ export interface AccountUpdate {
   currency?: string;
   source_timezone?: string;
   initial_balance?: number | null;
+  plan?: string | null;
   is_active?: boolean;
 }

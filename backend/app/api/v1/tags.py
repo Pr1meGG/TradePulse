@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.exceptions import ValidationException
 from app.schemas.common import APIResponse
-from app.schemas.tag import TagCreate, TagResponse, TagUpdate
+from app.schemas.tag import TagCreate, TagResponse, TagTrades, TagUpdate
 from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/tags", tags=["Tags"])
@@ -50,6 +50,17 @@ async def update_tag(
         success=True,
         data=TagResponse.model_validate(tag),
     )
+
+
+@router.post("/{tag_id}/trades", response_model=APIResponse[dict])
+async def add_tag_to_trades(
+    tag_id: str,
+    data: TagTrades,
+    account_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    added = await TagService.add_to_trades(db, tag_id, data.trade_ids, account_id)
+    return APIResponse(success=True, data={"added": added})
 
 
 @router.delete("/{tag_id}", response_model=APIResponse[dict])

@@ -5,32 +5,25 @@ import type {
   CalendarDayStats,
   DistributionBin,
   EquityPoint,
+  HabitReport,
   KPIHUDMetrics,
 } from '../types/analytics';
 import type { APIResponse } from '../types/common';
+import type { TradeFilterParams } from './filterParams';
 
-export interface AnalyticsFilterParams {
-  account_id: string;
-  start_date?: string;
-  end_date?: string;
-  symbol?: string;
-  trade_type?: string;
-}
-
+/** Every figure takes the filters the ledger takes. Leave them out for the whole book. */
 export const analyticsApi = {
-  async getSummary(params: AnalyticsFilterParams | string): Promise<KPIHUDMetrics> {
-    const p = typeof params === 'string' ? { account_id: params } : params;
+  async getSummary(accountId: string, filters?: TradeFilterParams): Promise<KPIHUDMetrics> {
     const res = await apiClient.get<APIResponse<KPIHUDMetrics>>('/analytics/summary', {
-      params: p,
+      params: { account_id: accountId, ...filters },
     });
     if (!res.data.data) throw new Error('Failed to fetch KPI summary');
     return res.data.data;
   },
 
-  async getEquityCurve(params: AnalyticsFilterParams | string): Promise<EquityPoint[]> {
-    const p = typeof params === 'string' ? { account_id: params } : params;
+  async getEquityCurve(accountId: string, filters?: TradeFilterParams): Promise<EquityPoint[]> {
     const res = await apiClient.get<APIResponse<EquityPoint[]>>('/analytics/equity-curve', {
-      params: p,
+      params: { account_id: accountId, ...filters },
     });
     return res.data.data || [];
   },
@@ -38,14 +31,11 @@ export const analyticsApi = {
   async getCalendar(
     accountId: string,
     year?: number,
-    month?: number
+    month?: number,
+    filters?: TradeFilterParams
   ): Promise<CalendarDayStats[]> {
     const res = await apiClient.get<APIResponse<CalendarDayStats[]>>('/analytics/calendar', {
-      params: {
-        account_id: accountId,
-        year,
-        month,
-      },
+      params: { account_id: accountId, year, month, ...filters },
     });
     return res.data.data || [];
   },
@@ -53,26 +43,29 @@ export const analyticsApi = {
   async getBreakdowns(
     accountId: string,
     dimension: BreakdownDimension,
-    startDate?: string,
-    endDate?: string
+    filters?: TradeFilterParams
   ): Promise<BreakdownItem[]> {
     const res = await apiClient.get<APIResponse<BreakdownItem[]>>('/analytics/breakdowns', {
-      params: {
-        account_id: accountId,
-        dimension,
-        start_date: startDate,
-        end_date: endDate,
-      },
+      params: { account_id: accountId, dimension, ...filters },
     });
     return res.data.data || [];
   },
 
-  async getDistribution(accountId: string, numBins = 20): Promise<DistributionBin[]> {
+  async getHabits(accountId: string, filters?: TradeFilterParams): Promise<HabitReport> {
+    const res = await apiClient.get<APIResponse<HabitReport>>('/analytics/habits', {
+      params: { account_id: accountId, ...filters },
+    });
+    if (!res.data.data) throw new Error('Failed to load habits');
+    return res.data.data;
+  },
+
+  async getDistribution(
+    accountId: string,
+    numBins = 20,
+    filters?: TradeFilterParams
+  ): Promise<DistributionBin[]> {
     const res = await apiClient.get<APIResponse<DistributionBin[]>>('/analytics/distribution', {
-      params: {
-        account_id: accountId,
-        num_bins: numBins,
-      },
+      params: { account_id: accountId, num_bins: numBins, ...filters },
     });
     return res.data.data || [];
   },

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { analyticsApi } from '../../api/analyticsApi';
 import { tradesApi } from '../../api/tradesApi';
+import { accountsApi } from '../../api/accountsApi';
 import { tagsApi } from '../../api/tagsApi';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
@@ -19,6 +20,8 @@ import {
   formatPrice,
   formatTime,
 } from '../../utils/formatters';
+import { HabitPicker } from '../habits/HabitPicker';
+import { isHabit } from '../habits/habits';
 import { ManualTradeFields } from './manualTradeForm';
 import {
   buildStrategyOptions,
@@ -40,17 +43,6 @@ import { Check, ChevronDown, ChevronUp, Pencil, Star, Trash2, X } from 'lucide-r
 
 const formatClock = (iso: string) => `${formatDay(iso, true)}, ${formatTime(iso)}`;
 
-const MISTAKE_OPTIONS = [
-  { value: '', label: 'None, followed the plan' },
-  { value: 'FOMO_CHASING', label: 'FOMO or chasing the move' },
-  { value: 'EARLY_EXIT', label: 'Early exit, cut a winner' },
-  { value: 'MOVED_STOP_LOSS', label: 'Moved the stop loss' },
-  { value: 'OVER_LEVERAGED', label: 'Position too large' },
-  { value: 'REVENGE_TRADE', label: 'Revenge trade' },
-  { value: 'EXECUTION_ERROR', label: 'Order entry error' },
-  { value: 'NEWS_GAMBLING', label: 'Gambled on news' },
-];
-
 interface TradeDetailDrawerProps {
   tradeId: string | null;
   accountId: string;
@@ -59,6 +51,8 @@ interface TradeDetailDrawerProps {
   /** Step through the ledger. Left out when the trade is not in the list. */
   onPrevious?: () => void;
   onNext?: () => void;
+  /** Beside the list instead of over it. Mount one per trade: it saves its review when it goes. */
+  docked?: boolean;
 }
 
 export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
@@ -68,6 +62,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   onClose,
   onPrevious,
   onNext,
+  docked = false,
 }) => {
   const queryClient = useQueryClient();
   const { addToast } = useToastStore();
@@ -76,7 +71,6 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
 
   // Annotations state
   const [notes, setNotes] = useState<string>('');
-  const [mistakeCategory, setMistakeCategory] = useState<string>('');
   const [rating, setRating] = useState<number | null>(null);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
@@ -115,6 +109,12 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     queryKey: ['tags', accountId],
     queryFn: () => tagsApi.getTags(accountId),
     enabled: !!accountId,
+  });
+
+  const { data: account } = useQuery({
+    queryKey: ['account', accountId],
+    queryFn: () => accountsApi.getAccount(accountId),
+    enabled: !!tradeId && !!accountId,
   });
 
   const { data: summary } = useQuery({
@@ -185,7 +185,6 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     const isNewRecord = lastPopulatedKeyRef.current !== contextKey;
     if (isNewRecord || !isEditing) {
       setNotes(trade.annotation?.notes || '');
-      setMistakeCategory(trade.annotation?.mistake_category || '');
       setRating(trade.annotation?.rating ?? null);
       setSelectedTagIds(trade.tags ? trade.tags.map((t) => t.id) : []);
       populateEditForm(trade);
@@ -209,7 +208,6 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   const updateAnnotationMutation = useMutation({
     mutationFn: (data: {
       notes?: string | null;
-      mistake_category?: string | null;
       rating?: number | null;
       tag_ids?: string[];
     }) => {
@@ -219,14 +217,14 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     onSuccess: () => {
       invalidateQueries();
       addToast({
-        title: 'Annotation Saved',
-        description: 'Trade notes, tags, and review updated.',
+        title: 'Review saved',
+        description: 'Note, rating, habits and tags are saved.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Save Failed',
+        title: 'Not saved',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -257,8 +255,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
         editEpochRef.current === vars.epoch;
 
       addToast({
-        title: 'Trade Updated',
-        description: 'Trade core details have been updated.',
+        title: 'Trade saved',
+        description: 'Your changes to this trade are saved.',
         type: 'success',
       });
 
@@ -283,7 +281,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
       const msg = extractApiErrorMessage(err, 'Failed to update trade');
       setEditError(msg);
       addToast({
-        title: 'Update Failed',
+        title: 'Not saved',
         description: msg,
         type: 'error',
       });
@@ -299,8 +297,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
       invalidateQueries();
       setShowDeleteModal(false);
       addToast({
-        title: 'Trade Deleted',
-        description: 'Trade record has been removed.',
+        title: 'Trade deleted',
+        description: 'It no longer counts in your results.',
         type: 'success',
       });
       onClose();
@@ -308,7 +306,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     onError: (err: any) => {
       const msg = err.response?.data?.error?.message || err.message || 'Failed to delete trade';
       addToast({
-        title: 'Delete Failed',
+        title: 'Not deleted',
         description: msg,
         type: 'error',
       });
@@ -319,28 +317,36 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   const hasUnsavedReview =
     !!trade &&
     (notes !== (trade.annotation?.notes || '') ||
-      mistakeCategory !== (trade.annotation?.mistake_category || '') ||
       rating !== (trade.annotation?.rating ?? null) ||
       selectedTagIds.length !== savedTagIds.length ||
       selectedTagIds.some((id) => !savedTagIds.includes(id)));
 
   // Escape must not throw away a half-written review or an open edit.
   useDialog(panelRef, {
-    isOpen: !!tradeId && !showDeleteModal,
+    isOpen: !!tradeId && !showDeleteModal && !docked,
     onClose,
     dismissDisabled: isEditing || hasUnsavedReview,
   });
 
-  if (!tradeId) return null;
-
   const handleSaveAnnotations = () => {
     updateAnnotationMutation.mutate({
       notes: notes.trim() || null,
-      mistake_category: mistakeCategory || null,
       rating: rating,
       tag_ids: selectedTagIds,
     });
   };
+
+  // Moving to another trade or page keeps what was written here.
+  const saveOnLeaveRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    saveOnLeaveRef.current =
+      docked && hasUnsavedReview && !deleteTradeMutation.isSuccess && !updateAnnotationMutation.isPending
+        ? handleSaveAnnotations
+        : null;
+  });
+  useEffect(() => () => saveOnLeaveRef.current?.(), []);
+
+  if (!tradeId) return null;
 
   const handleEditFieldChange = <K extends keyof ManualTradeFormValues>(
     field: K,
@@ -370,7 +376,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
       const validation = validateManualTradeForm(editValues);
       if (!validation.payload) {
         setEditFieldErrors(validation.errors);
-        setEditError(validation.error || 'Please check the highlighted fields.');
+        setEditError(validation.error || 'Check the fields marked in red.');
         return;
       }
       setEditFieldErrors({});
@@ -447,6 +453,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     }
   }
 
+  const labels = accountTags.filter((tag) => !isHabit(tag));
   const isSixFieldTrade = trade ? isSixFieldManualTrade(trade) : false;
 
   const cancelEdit = () => {
@@ -484,18 +491,24 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex justify-end">
-        <div
-          className="enter-fade fixed inset-0 bg-black/55"
-          onClick={isEditing || hasUnsavedReview ? undefined : onClose}
-          aria-hidden="true"
-        />
+      <div className={docked ? 'contents' : 'fixed inset-0 z-50 flex justify-end'}>
+        {!docked && (
+          <div
+            className="enter-fade fixed inset-0 bg-scrim"
+            onClick={isEditing || hasUnsavedReview ? undefined : onClose}
+            aria-hidden="true"
+          />
+        )}
         <div
           ref={panelRef}
           tabIndex={-1}
-          className="enter-drawer relative flex h-full w-full max-w-lg flex-col glass outline-none"
-          role="dialog"
-          aria-modal="true"
+          className={
+            docked
+              ? 'card enter-fade @container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-surface outline-none'
+              : 'enter-drawer glass relative flex h-full w-full max-w-lg flex-col outline-none'
+          }
+          role={docked ? 'region' : 'dialog'}
+          aria-modal={docked ? undefined : true}
           aria-labelledby="trade-drawer-title"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule py-2 pl-5 pr-3">
@@ -514,9 +527,9 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                     key={label}
                     type="button"
                     onClick={step}
-                    disabled={!step || isEditing || hasUnsavedReview}
+                    disabled={!step || isEditing || (hasUnsavedReview && !docked)}
                     aria-label={label}
-                    title={hasUnsavedReview ? 'Save the review first' : label}
+                    title={hasUnsavedReview && !docked ? 'Save the review first' : label}
                     className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-40"
                   >
                     <Icon className="size-5" aria-hidden="true" />
@@ -549,7 +562,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink"
-                aria-label="Close drawer"
+                aria-label={docked ? 'Close trade' : 'Close drawer'}
               >
                 <X className="size-5" aria-hidden="true" />
               </button>
@@ -561,7 +574,9 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               Loading trade...
             </p>
           ) : (
-            <div className="min-h-0 flex-1 space-y-7 overflow-y-auto p-5">
+            <div className={`min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-width:thin] ${
+              docked && !isEditing ? 'grid content-start gap-7 @3xl:grid-cols-[2fr_3fr] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10' : 'space-y-7'
+            }`}>
               {isEditing ? (
                 <form onSubmit={handleEditSubmit} noValidate className="space-y-4" aria-label="Edit Trade Form">
                   {editError && (
@@ -669,7 +684,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                       Cancel
                     </Button>
                     <Button type="submit" variant="primary" isLoading={isSavingEdit}>
-                      Save Changes
+                      Save changes
                     </Button>
                   </div>
                 </form>
@@ -721,7 +736,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                 )}
               </section>
 
-              <section aria-labelledby="trade-review-heading" className="space-y-4">
+              <section aria-labelledby="trade-review-heading" className={`space-y-4 ${docked ? '@3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1' : ''}`}>
                 <h3 id="trade-review-heading" className="text-base font-semibold text-ink">
                   Review
                 </h3>
@@ -740,6 +755,11 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                   <span id="trade-rating-label" className="block text-sm font-medium text-ink">
                     How well did you follow the plan?
                   </span>
+                  {account?.plan && (
+                    <p className="mt-1 max-w-[60ch] whitespace-pre-line border-l-2 border-accent pl-3 text-sm text-muted">
+                      {account.plan}
+                    </p>
+                  )}
                   <div className="-ml-2 flex items-center">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
@@ -751,7 +771,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                         className="flex size-10 items-center justify-center rounded-lg transition-colors hover:bg-hover"
                       >
                         <Star
-                          className={`size-6 ${rating && rating >= star ? 'fill-mark text-warn' : 'text-muted'}`}
+                          className={`size-6 ${rating && rating >= star ? 'fill-warn text-warn' : 'text-muted'}`}
                           aria-hidden="true"
                         />
                       </button>
@@ -760,29 +780,22 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                   </div>
                 </div>
 
-                <Field label="Mistake">
-                  <select
-                    value={mistakeCategory}
-                    onChange={(e) => setMistakeCategory(e.target.value)}
-                    className="field"
-                  >
-                    {MISTAKE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                <HabitPicker
+                  accountId={accountId}
+                  selected={selectedTagIds}
+                  onChange={setSelectedTagIds}
+                  note={notes}
+                />
 
                 <div role="group" aria-labelledby="trade-tags-label">
                   <span id="trade-tags-label" className="mb-1.5 block text-sm font-medium text-ink">
                     Tags
                   </span>
-                  {accountTags.length === 0 ? (
+                  {labels.length === 0 ? (
                     <p className="text-sm text-muted">No tags in this book yet. Add them under Settings, then Tags.</p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      {accountTags.map((tag) => {
+                      {labels.map((tag) => {
                         const isSelected = selectedTagIds.includes(tag.id);
                         return (
                           <button
@@ -815,11 +828,13 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
             </div>
           )}
 
-          {!isEditing && (
+          {!isEditing && (!docked || hasUnsavedReview) && (
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-rule px-5 py-3">
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
+            {!docked && (
+              <Button variant="ghost" onClick={onClose}>
+                Cancel
+              </Button>
+            )}
             <Button
               variant="primary"
               onClick={handleSaveAnnotations}

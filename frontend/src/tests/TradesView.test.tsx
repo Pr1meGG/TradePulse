@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TradesView } from '../views/TradesView';
 import { accountsApi } from '../api/accountsApi';
 import { tagsApi } from '../api/tagsApi';
 import { buildTradeQueryParams, tradesApi } from '../api/tradesApi';
 import { useAccountStore } from '../stores/useAccountStore';
+import { useFilterStore } from '../stores/useFilterStore';
 import { useToastStore } from '../stores/useToastStore';
 import type { Trade } from '../types/trade';
 
@@ -28,6 +29,8 @@ vi.mock('../api/tradesApi', async () => {
     tradesApi: {
       ...actual.tradesApi,
       getTrades: vi.fn(),
+      getTrade: vi.fn(),
+      updateAnnotation: vi.fn(),
       getStrategies: vi.fn(),
       exportCsv: vi.fn(),
     },
@@ -80,6 +83,7 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       },
     });
     useToastStore.setState({ toasts: [] });
+    useFilterStore.setState({ accountId: null, filters: {}, drill: null });
     useAccountStore.setState({
       selectedAccountId: 'acc-1',
       isAddTradeModalOpen: false,
@@ -122,16 +126,16 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       page_size: 25,
       total_pages: 1,
     } as never);
+    useFilterStore.getState().openDrill('acc-1', {
+      day: '2026-12-18',
+      start_date: '2026-12-17T18:30:00.000Z',
+      end_date: '2026-12-18T18:29:59.999999Z',
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <TradesView
           selectedTradeId={null}
           onSelectTrade={vi.fn()}
-          initialFilter={{
-            day: '2026-12-18',
-            start_date: '2026-12-17T18:30:00.000Z',
-            end_date: '2026-12-18T18:29:59.999999Z',
-          }}
         />
       </QueryClientProvider>
     );
@@ -193,7 +197,7 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
     ).toBe('2026-05-10T23:59:59.999999Z');
   });
 
-  it('sends identical canonical filter, inclusive date, sort, and page 2 params to getTrades and exportCsv', async () => {
+  it('sends identical canonical filter, inclusive date, and sort params to getTrades and exportCsv, and exports every page', async () => {
     vi.mocked(tradesApi.getTrades).mockImplementation(async (params) => ({
       trades: [
         makeTrade({
@@ -237,7 +241,7 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Symbol' }), {
       target: { value: 'btcusd' },
     });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tag' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Habit or tag' }), {
       target: { value: 'tag-1' },
     });
     fireEvent.change(screen.getByLabelText('From date'), {
@@ -258,8 +262,8 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
           trade_type: 'SELL',
           symbol: 'BTCUSD',
           tag_id: 'tag-1',
-          start_date: '2026-05-10T00:00:00.000Z',
-          end_date: '2026-05-10T23:59:59.999999Z',
+          start_date: '2026-05-09T18:30:00.000Z',
+          end_date: '2026-05-10T18:29:59.999999Z',
           page: 1,
           page_size: 25,
           sort_by: 'net_pnl',
@@ -271,7 +275,7 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
     });
 
-    // Advance to page 2 and verify Export CSV receives the exact same canonical payload
+    // Advance to page 2 and verify Export CSV keeps the filters and sort but not the page
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     const expectedPage2Params = {
       account_id: 'acc-1',
@@ -281,8 +285,8 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       trade_type: 'SELL',
       symbol: 'BTCUSD',
       tag_id: 'tag-1',
-      start_date: '2026-05-10T00:00:00.000Z',
-      end_date: '2026-05-10T23:59:59.999999Z',
+      start_date: '2026-05-09T18:30:00.000Z',
+      end_date: '2026-05-10T18:29:59.999999Z',
       page: 2,
       page_size: 25,
       sort_by: 'net_pnl',
@@ -298,14 +302,18 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
     });
 
+    const { page: _page, page_size: _pageSize, ...everyMatch } = expectedPage2Params;
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
 
     await waitFor(() => {
       expect(vi.mocked(tradesApi.exportCsv)).toHaveBeenCalledWith(
-        expectedPage2Params,
+        everyMatch,
         expect.any(AbortSignal)
       );
     });
+    await waitFor(() =>
+      expect(useToastStore.getState().toasts.map((toast) => toast.title)).toContain('30 trades exported')
+    );
   });
 
   it('resets filters and pagination on account switch so prior account filters never leak', async () => {
@@ -378,8 +386,6 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
       expect(vi.mocked(tradesApi.exportCsv)).toHaveBeenLastCalledWith(
         {
           account_id: 'acc-2',
-          page: 1,
-          page_size: 25,
           sort_by: 'close_time',
           sort_order: 'desc',
         },
@@ -445,5 +451,54 @@ describe('TradesView & buildTradeQueryParams Parity', () => {
     expect(screen.getByRole('button', { name: 'Previous trade' })).toBeDisabled();
     fireEvent.click(next);
     await waitFor(() => expect(onSelectTrade).toHaveBeenCalledWith('t-2'));
+  });
+
+  describe('on a wide screen', () => {
+    beforeEach(() => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('min-width: 1024px'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })) as never;
+      const trades = ['t-1', 't-2'].map((id) => makeTrade({ id, account_id: 'acc-1' }));
+      vi.mocked(tradesApi.getTrades).mockResolvedValue({ trades, totalCount: 2, page: 1, pageSize: 25 } as never);
+      vi.mocked(tradesApi.getTrade).mockImplementation(async (id) => trades.find((trade) => trade.id === id)!);
+      vi.mocked(tradesApi.updateAnnotation).mockResolvedValue(trades[0]);
+    });
+    afterEach(() => {
+      delete (window as Partial<Window>).matchMedia;
+    });
+    const view = (id: string | null, onSelectTrade = vi.fn()) => (
+      <QueryClientProvider client={queryClient}>
+        <TradesView selectedTradeId={id} onSelectTrade={onSelectTrade} />
+      </QueryClientProvider>
+    );
+
+    it('opens the trade beside the list and walks it with the arrow keys', async () => {
+      const onSelectTrade = vi.fn();
+      const { container } = render(view('t-1', onSelectTrade));
+      expect(await screen.findByRole('region', { name: /^Trade #/ })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(container.querySelector('[aria-current]')).toHaveAttribute('data-trade-id', 't-1'));
+      const note = await screen.findByLabelText('Note');
+      fireEvent.keyDown(note, { key: 'ArrowDown' });
+      expect(onSelectTrade).not.toHaveBeenCalled();
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+      expect(onSelectTrade).toHaveBeenCalledWith('t-2');
+    });
+
+    it('saves a half-written note when he moves on, once, to the right trade', async () => {
+      const { rerender } = render(view('t-1'));
+      const note = await screen.findByLabelText('Note');
+      rerender(view('t-2'));
+      await screen.findByLabelText('Note');
+      expect(tradesApi.updateAnnotation).not.toHaveBeenCalled();
+      rerender(view('t-1'));
+      expect(note).not.toBeInTheDocument();
+      fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'late entry' } });
+      rerender(view('t-2'));
+      await waitFor(() => expect(tradesApi.updateAnnotation).toHaveBeenCalledTimes(1));
+      expect(tradesApi.updateAnnotation).toHaveBeenCalledWith('t-1', expect.objectContaining({ notes: 'late entry' }), 'acc-1');
+    });
   });
 });

@@ -120,7 +120,7 @@ describe('ExitResultSummary, StrategyBreakdownSection, Scorecard, and No-Capital
       expect(screen.getByText('+₹1,14,000.00')).toBeInTheDocument();
     });
 
-    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'result');
+    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'result', undefined);
     expect(screen.getByText('TP')).toBeInTheDocument();
     expect(screen.getByText('13')).toBeInTheDocument();
     expect(screen.getByText('SL')).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe('ExitResultSummary, StrategyBreakdownSection, Scorecard, and No-Capital
       expect(screen.getAllByText('+₹1,09,250.50').length).toBeGreaterThan(0);
     });
 
-    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'strategy');
+    expect(analyticsApi.getBreakdowns).toHaveBeenCalledWith('acc-1', 'strategy', undefined);
     // The strongest is open at first; picking another opens that one.
     expect(screen.getByRole('region', { name: 'radar in detail' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /ORB Scalp/ }));

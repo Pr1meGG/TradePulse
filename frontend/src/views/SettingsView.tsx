@@ -26,7 +26,7 @@ const TIMEZONES = [
 ];
 
 const SECTIONS = [
-  { id: 'book', label: 'This book', hint: 'Name, broker and timezone', icon: BookOpen },
+  { id: 'book', label: 'This book', hint: 'Name, timezone and plan', icon: BookOpen },
   { id: 'display', label: 'Display', hint: 'Start panel and amounts', icon: SlidersHorizontal },
   { id: 'tags', label: 'Tags', hint: 'Add, rename or remove', icon: Tags },
   { id: 'import', label: 'Import guide', hint: 'Files that can be read', icon: FileSpreadsheet },
@@ -53,6 +53,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
 
   const [name, setName] = useState('');
   const [broker, setBroker] = useState('');
+  const [plan, setPlan] = useState('');
   const [sourceTimezone, setSourceTimezone] = useState('Asia/Kolkata');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
@@ -66,6 +67,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
     if (account) {
       setName(account.name);
       setBroker(account.broker || '');
+      setPlan(account.plan || '');
       setSourceTimezone(account.source_timezone);
     }
   }, [account]);
@@ -75,6 +77,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
       name?: string;
       broker?: string | null;
       source_timezone?: string;
+      plan?: string | null;
     }) => {
       if (!selectedAccountId) throw new Error('No account selected');
       return accountsApi.updateAccount(selectedAccountId, data);
@@ -84,14 +87,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
       addToast({
-        title: 'Settings Saved',
-        description: 'Account configuration successfully updated.',
+        title: 'Settings saved',
+        description: 'Your changes to this book are saved.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Update Failed',
+        title: 'Not saved',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -108,14 +111,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
       setIsDeleteModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       addToast({
-        title: 'Account Deleted',
-        description: 'Trading book and associated trade records deleted.',
+        title: 'Book deleted',
+        description: 'The book and its trades are gone.',
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Deletion Failed',
+        title: 'Not deleted',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -132,6 +135,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
       name: name.trim(),
       broker: broker.trim() || null,
       source_timezone: sourceTimezone,
+      plan: plan.trim() || null,
     });
   };
 
@@ -172,7 +176,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
               <div className="panel-body max-w-3xl p-1">
         <form onSubmit={handleSave} className="space-y-5">
           <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-            <Field label="Account Name">
+            <Field label="Book name">
               <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field" />
             </Field>
             <Field label="Broker / Platform">
@@ -187,7 +191,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
             <Field label="Display Currency" hint="Amounts are shown in rupees and never converted.">
               <input type="text" readOnly value="INR (₹)" className="field" />
             </Field>
-            <Field label="Source Broker Timezone" hint="Decides which day a trade falls on in the calendar.">
+            <Field label="Broker timezone" hint="Decides which day a trade falls on in the calendar.">
               <select value={sourceTimezone} onChange={(e) => setSourceTimezone(e.target.value)} className="field">
                 {TIMEZONES.map((tz) => (
                   <option key={tz.value} value={tz.value}>
@@ -197,9 +201,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
               </select>
             </Field>
           </div>
+          <Field label="Trading plan" hint="Your rules. They show beside each trade when you rate it.">
+            <textarea
+              rows={4}
+              maxLength={2000}
+              placeholder="e.g. Two trades a day. Stop after two losses."
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+              className="field py-2"
+            />
+          </Field>
           <div className="flex justify-end">
             <Button type="submit" variant="primary" isLoading={updateMutation.isPending} disabled={isLoading}>
-              {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+              {updateMutation.isPending ? 'Saving...' : 'Save changes'}
             </Button>
           </div>
         </form>
@@ -243,7 +257,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
                 subtitle={`Removes ${account?.name ?? 'the book'} with its trades, imports, tags and notes. This cannot be undone.`}
               />
               <Button variant="danger" onClick={() => setIsDeleteModalOpen(true)}>
-                Delete This Account
+                Delete this book
               </Button>
             </Card>
           )}
@@ -254,7 +268,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         dismissDisabled={deleteMutation.isPending}
-        title="Confirm Account Deletion"
+        title="Delete this book?"
         size="md"
       >
         <p className="text-ink-2">
@@ -266,7 +280,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialSection = 'bo
             Cancel
           </Button>
           <Button variant="danger" onClick={() => deleteMutation.mutate()} isLoading={deleteMutation.isPending}>
-            {deleteMutation.isPending ? 'Deleting...' : 'Permanently Delete'}
+            {deleteMutation.isPending ? 'Deleting...' : 'Delete book'}
           </Button>
         </div>
       </Modal>

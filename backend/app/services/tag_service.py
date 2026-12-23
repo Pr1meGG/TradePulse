@@ -1,9 +1,11 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import DuplicateException, NotFoundException, ValidationException
 from app.models.account import Account
 from app.models.tag import Tag
+from app.models.trade import Trade
 from app.schemas.tag import TagCreate, TagUpdate
 
 
@@ -34,6 +36,8 @@ class TagService:
             account_id=account_id,
             name=name,
             color=data.color.strip() if data.color else "#3B82F6",
+            kind=data.kind,
+            words=(data.words or "").strip() or None,
         )
         db.add(tag)
         await db.commit()
@@ -59,9 +63,6 @@ class TagService:
     ) -> Tag:
         tag = await TagService.get_owned_tag(db, tag_id, account_id)
 
-        if data.name is None and data.color is None:
-            return tag
-
         if data.name is not None:
             name = data.name.strip()
             if not name:
@@ -84,9 +85,32 @@ class TagService:
                 raise ValidationException("Tag color cannot be empty")
             tag.color = color
 
+        if data.kind is not None:
+            tag.kind = data.kind
+        if "words" in data.model_fields_set:
+            tag.words = (data.words or "").strip() or None
+
         await db.commit()
         await db.refresh(tag)
         return tag
+
+    @staticmethod
+    async def add_to_trades(
+        db: AsyncSession, tag_id: str, trade_ids: list[str], account_id: str
+    ) -> int:
+        """Tag many trades at once. Trades that have the tag, or are not in the book, are left."""
+        tag = await TagService.get_owned_tag(db, tag_id, account_id)
+        wanted = set(trade_ids)
+        res = await db.execute(
+            select(Trade).where(Trade.account_id == account_id).options(selectinload(Trade.tags))
+        )
+        added = 0
+        for trade in res.scalars():
+            if trade.id in wanted and tag not in trade.tags:
+                trade.tags.append(tag)
+                added += 1
+        await db.commit()
+        return added
 
     @staticmethod
     async def delete_tag(

@@ -101,7 +101,7 @@ describe('CapitalEventsModal Component', () => {
     const amountInput = screen.getByPlaceholderText('5000.00');
     fireEvent.change(amountInput, { target: { value: '5000' } });
 
-    const notesInput = screen.getByPlaceholderText(/Optional notes/i);
+    const notesInput = screen.getByPlaceholderText(/Payout to bank/i);
     fireEvent.change(notesInput, { target: { value: 'Added funds' } });
 
     const submitBtn = screen.getByRole('button', { name: /Add Event/i });

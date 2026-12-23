@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, EyeOff, Plus, Search, Settings } from 'lucide-react';
+import { Eye, EyeOff, Plus, Settings } from 'lucide-react';
 import { analyticsApi } from '../../api/analyticsApi';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { usePreferencesStore } from '../../stores/usePreferencesStore';
@@ -15,14 +15,14 @@ interface HeaderProps {
 }
 
 const ICON_BUTTON =
-  'size-10 shrink-0 items-center justify-center rounded-full outline-offset-[-3px] transition-colors';
+  'size-10 shrink-0 items-center justify-center rounded-lg outline-offset-[-3px] transition-colors';
 
 /** One floating bar: home, the pages, and what you can do. */
 export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
   { activeDestination, onNavigate },
   ref
 ) {
-  const { selectedAccountId, setAddTradeModalOpen, setCreateAccountModalOpen, setQuickJumpOpen } =
+  const { selectedAccountId, setAddTradeModalOpen, setCreateAccountModalOpen } =
     useAccountStore();
   const { hideAmounts, setHideAmounts } = usePreferencesStore();
 
@@ -49,11 +49,11 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
       className="pointer-events-none sticky top-0 z-30 w-full shrink-0 text-ink"
     >
       <div className="mx-auto max-w-[90rem] px-3 pb-2 pt-3 sm:px-4 md:px-6">
-      <div className="nav-pill pointer-events-auto relative flex h-14 items-center justify-between gap-2 rounded-full p-2 md:grid md:grid-cols-[1fr_auto_1fr]">
+      <div className="nav-pill pointer-events-auto relative flex h-14 items-center justify-between gap-2 rounded-2xl p-2 md:grid md:grid-cols-[1fr_auto_1fr]">
         <button
           type="button"
           onClick={() => goTo('dashboard')}
-          aria-label="TradePulse — reset to Dashboard overview"
+          aria-label="TradePulse, go to the dashboard"
           className="flex h-10 shrink-0 items-center gap-2.5 justify-self-start rounded-full px-1 text-[1.0625rem] font-bold leading-none tracking-tight lg:pr-3"
         >
           <BrandMark />
@@ -76,19 +76,10 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
             onClick={() => (selectedAccountId ? setAddTradeModalOpen(true) : setCreateAccountModalOpen(true))}
             leftIcon={<Plus className="size-4 shrink-0" aria-hidden="true" />}
             aria-label="Add Trade"
-            className="shrink-0 whitespace-nowrap rounded-full! px-3.5!"
+            className="shrink-0 whitespace-nowrap rounded-lg! px-3.5!"
           >
             Trade
           </Button>
-          <button
-            type="button"
-            onClick={() => setQuickJumpOpen(true)}
-            aria-label="Quick jump"
-            title="Quick jump (⌘K or Ctrl K)"
-            className={`${ICON_BUTTON} flex text-muted hover:bg-hover hover:text-ink max-[24rem]:hidden`}
-          >
-            <Search className="size-[1.125rem]" aria-hidden="true" />
-          </button>
           <button
             type="button"
             onClick={() => setHideAmounts(!hideAmounts)}

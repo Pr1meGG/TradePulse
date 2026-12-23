@@ -19,6 +19,7 @@ class AccountUpdate(BaseModel):
     currency: str | None = Field(None, max_length=10)
     source_timezone: str | None = Field(None, max_length=50)
     initial_balance: float | None = Field(None, ge=0)
+    plan: str | None = Field(None, max_length=2000)
     is_active: bool | None = None
 
 
@@ -32,6 +33,7 @@ class AccountResponse(BaseModel):
     currency: str
     source_timezone: str
     initial_balance: float | None = None
+    plan: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

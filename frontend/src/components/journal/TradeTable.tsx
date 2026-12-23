@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertCircle, ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Trade } from '../../types/trade';
 import { Button } from '../ui/Button';
 import { Pnl } from '../ui/Pnl';
 import { Skeleton } from '../ui/Skeleton';
-import { formatDay, formatDuration, formatPrice, formatTime } from '../../utils/formatters';
+import { formatDay, formatDuration, formatPrice, formatTime, oneLine } from '../../utils/formatters';
 import { Blank, ResultBadge, SideBadge, StrategyChip, TagChip } from './TradeBadges';
 
 interface TradeTableProps {
+  /** A narrow list, for beside an open trade. */
+  compact?: boolean;
+  selectedId?: string | null;
   trades: Trade[];
   totalCount: number;
   currentPage: number;
@@ -88,7 +91,7 @@ const CLOSING_COLUMNS: Column[] = [
         {trade.tags?.map((tag) => <TagChip key={tag.id} tag={tag} />)}
         {trade.annotation?.notes && (
           <span className="truncate text-muted" title={trade.annotation.notes}>
-            {trade.annotation.notes}
+            {oneLine(trade.annotation.notes)}
           </span>
         )}
       </span>
@@ -112,6 +115,8 @@ const CLOSING_COLUMNS: Column[] = [
 ];
 
 export const TradeTable: React.FC<TradeTableProps> = ({
+  compact = false,
+  selectedId = null,
   trades,
   totalCount,
   currentPage,
@@ -127,6 +132,11 @@ export const TradeTable: React.FC<TradeTableProps> = ({
   onSortChange,
   onSelectTrade,
 }) => {
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (compact) listRef.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [compact, selectedId]);
+
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const isBusy = isLoading || isFetching;
   const hasExecution = trades.some(
@@ -167,11 +177,11 @@ export const TradeTable: React.FC<TradeTableProps> = ({
   ) : null;
 
   return (
-    <div className="panel card overflow-hidden rounded-xl bg-surface">
+    <div className={`card overflow-hidden rounded-xl bg-surface ${compact ? 'flex min-h-0 w-88 shrink-0 flex-col' : 'panel'}`}>
       {/* Headers stay put while loading, so changing a filter does not move the page. */}
       {placeholder && !isLoading ? <div className="panel-body">{placeholder}</div> : (
         <div className={`panel-body transition-opacity ${isFetching ? 'opacity-60' : ''}`}>
-          <div className="hidden overflow-x-auto md:block fit:overflow-x-visible">
+          <div className={compact ? 'hidden' : 'hidden overflow-x-auto md:block fit:overflow-x-visible'}>
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-surface">
                 <tr className="shadow-[inset_0_-1px_var(--rule)] text-left text-xs text-muted">
@@ -234,18 +244,19 @@ export const TradeTable: React.FC<TradeTableProps> = ({
             </table>
           </div>
 
-          <ul className="divide-y divide-rule md:hidden">
+          <ul ref={listRef} className={`divide-y divide-rule ${compact ? '' : 'md:hidden'}`}>
             {trades.map((trade) => (
               <li key={trade.id}>
                 <button
                   type="button"
                   data-trade-id={trade.id}
                   onClick={() => onSelectTrade(trade.id)}
-                  className="block w-full px-4 py-3 text-left outline-offset-[-2px] active:bg-hover"
+                  aria-current={compact && trade.id === selectedId ? 'true' : undefined}
+                  className="block w-full px-4 py-3 text-left outline-offset-[-2px] transition-colors hover:bg-hover aria-[current]:bg-accent-soft aria-[current]:shadow-[inset_3px_0_0_var(--accent)]"
                 >
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">
-                      {trade.symbol || 'Unspecified Symbol'}
+                      {trade.symbol || formatDay(trade.close_time, true)}
                     </span>
                     <Pnl value={trade.net_pnl} className="font-semibold" />
                   </span>
@@ -256,14 +267,14 @@ export const TradeTable: React.FC<TradeTableProps> = ({
                     {trade.tags?.slice(0, 2).map((tag) => <TagChip key={tag.id} tag={tag} />)}
                   </span>
                   <span className="num mt-1.5 block text-xs text-muted">
-                    {formatDay(trade.close_time, true)} {formatTime(trade.close_time)}
-                    {trade.quantity != null && `, ${trade.quantity} lots`}
+                    {trade.symbol && `${formatDay(trade.close_time, true)} `}{formatTime(trade.close_time)}
+                    {trade.quantity != null && `, ${trade.quantity} ${trade.quantity === 1 ? 'lot' : 'lots'}`}
                     {trade.duration_seconds != null &&
                       `, held ${formatDuration(trade.duration_seconds)}`}
                   </span>
                   {trade.annotation?.notes && (
                     <span className="mt-1 line-clamp-1 text-xs text-muted">
-                      {trade.annotation.notes}
+                      {oneLine(trade.annotation.notes)}
                     </span>
                   )}
                 </button>
@@ -279,7 +290,7 @@ export const TradeTable: React.FC<TradeTableProps> = ({
             Showing <strong className="font-semibold text-ink">{trades.length}</strong> of{' '}
             <strong className="font-semibold text-ink">{totalCount}</strong>
           </span>
-          <label className="flex items-center gap-2">
+          <label className={compact ? 'hidden' : 'flex items-center gap-2'}>
             Rows
             <select
               value={pageSize}

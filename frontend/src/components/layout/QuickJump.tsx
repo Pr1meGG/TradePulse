@@ -90,7 +90,7 @@ export default function QuickJump({ onClose, onNavigate, onSelectTrade }: QuickJ
         aria-modal="true"
         aria-label="Quick jump"
         tabIndex={-1}
-        className="enter-rise glass relative w-full max-w-xl overflow-hidden rounded-[28px] outline-none"
+        className="enter-rise glass relative w-full max-w-xl overflow-hidden rounded-[22px] outline-none"
       >
         <Command label="Quick jump" loop value={selected} onValueChange={setSelected}>
           <div className="flex items-center gap-3 border-b border-rule px-5">

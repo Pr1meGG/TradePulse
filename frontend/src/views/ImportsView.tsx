@@ -94,14 +94,14 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
       queryClient.invalidateQueries({ queryKey: ['account', accountId] });
 
       addToast({
-        title: 'Import Rolled Back',
-        description: `Batch "${filename}" and its ${data.deleted_trades_count} trades were permanently removed.`,
+        title: 'Import undone',
+        description: `Batch "${filename}" and its ${data.deleted_trades_count} trades were removed.`,
         type: 'success',
       });
     },
     onError: (err: any) => {
       addToast({
-        title: 'Rollback Failed',
+        title: 'Import not undone',
         description: err.response?.data?.error?.message || err.message,
         type: 'error',
       });
@@ -120,7 +120,7 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
       onError: (err: any) => {
         if (!isCurrentSelection(version)) return;
         addToast({
-          title: 'Preview Failed',
+          title: 'File could not be read',
           description: err.response?.data?.error?.message || err.message,
           type: 'error',
         });
@@ -141,7 +141,7 @@ const AccountImports: React.FC<{ accountId: string }> = ({ accountId }) => {
       onError: (err: any) => {
         if (!isCurrentSelection(version)) return;
         addToast({
-          title: 'Commit Failed',
+          title: 'Trades not imported',
           description: err.response?.data?.error?.message || err.message,
           type: 'error',
         });

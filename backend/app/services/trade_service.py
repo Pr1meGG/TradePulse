@@ -17,7 +17,7 @@ from app.core.trade_integrity import (
 )
 from app.models.account import Account
 from app.models.annotation import TradeAnnotation
-from app.models.tag import Tag
+from app.models.tag import Tag, trade_tags
 from app.models.trade import Trade
 from app.schemas.trade import (
     ManualTradeCreate,
@@ -137,12 +137,19 @@ class TradeService:
             annotation = TradeAnnotation(trade_id=trade.id, notes=data.logic.strip())
             db.add(annotation)
 
+        if data.tag_ids:
+            tags = await db.execute(
+                select(Tag).where(Tag.id.in_(data.tag_ids), Tag.account_id == data.account_id)
+            )
+            for tag in tags.scalars():
+                await db.execute(trade_tags.insert().values(trade_id=trade.id, tag_id=tag.id))
+
         await db.commit()
         return await TradeService.get_trade(db, trade.id)
 
     @staticmethod
-    def _build_filtered_query(params: TradeFilterParams):
-        """Build the shared account-scoped filtered Trade query for ledger and CSV export."""
+    def build_filtered_query(params: TradeFilterParams):
+        """Build the shared account-scoped filtered Trade query for the ledger, CSV export and analytics."""
         not_placeholder = not_legacy_placeholder_filter(Trade)
         normalized_result_col = func.upper(func.trim(Trade.result))
 
@@ -299,7 +306,7 @@ class TradeService:
 
     @staticmethod
     async def get_trades(db: AsyncSession, params: TradeFilterParams) -> tuple[list[Trade], int]:
-        base_query = TradeService._build_filtered_query(params)
+        base_query = TradeService.build_filtered_query(params)
 
         # Count total matching
         count_query = select(func.count()).select_from(base_query.subquery())
@@ -494,11 +501,12 @@ class TradeService:
         *,
         paginate: bool = False,
     ) -> str:
-        query = TradeService._build_filtered_query(params)
+        query = TradeService.build_filtered_query(params)
         query = TradeService._apply_sort(query, params)
         if paginate:
             offset = (params.page - 1) * params.page_size
             query = query.offset(offset).limit(params.page_size)
+        query = query.options(selectinload(Trade.tags), selectinload(Trade.annotation))
 
         result = await db.execute(query)
         trades = result.scalars().all()
@@ -526,11 +534,18 @@ class TradeService:
                 "Swap",
                 "Gross PnL",
                 "Net PnL",
+                "Note",
+                "Plan Rating",
+                "Habits",
+                "Tags",
             ]
         )
 
         for raw_trade in trades:
             t = sanitize_trade_for_analytics(raw_trade)
+            review = raw_trade.annotation
+            habits = sorted(tag.name for tag in raw_trade.tags if tag.kind == "HABIT")
+            labels = sorted(tag.name for tag in raw_trade.tags if tag.kind != "HABIT")
             writer.writerow(
                 [
                     _sanitize_csv_cell(t.id or ""),
@@ -552,6 +567,10 @@ class TradeService:
                     t.swap if t.swap is not None else "",
                     t.gross_pnl if t.gross_pnl is not None else "",
                     t.net_pnl,
+                    _sanitize_csv_cell((review.notes if review else None) or ""),
+                    (review.rating if review else None) or "",
+                    _sanitize_csv_cell(", ".join(habits)),
+                    _sanitize_csv_cell(", ".join(labels)),
                 ]
             )
 

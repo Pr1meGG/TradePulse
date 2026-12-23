@@ -100,7 +100,7 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     const input = screen.getByLabelText(/Tag Name/i);
     fireEvent.change(input, { target: { value: 'Range Breakout Setup' } });
 
-    const saveBtn = screen.getByRole('button', { name: /Save Changes/i });
+    const saveBtn = screen.getByRole('button', { name: /Save changes/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
@@ -131,7 +131,7 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     const amberButton = screen.getByRole('button', { name: /Select color #F59E0B/i });
     fireEvent.click(amberButton);
 
-    const saveBtn = screen.getByRole('button', { name: /Save Changes/i });
+    const saveBtn = screen.getByRole('button', { name: /Save changes/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
@@ -155,7 +155,7 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     const input = screen.getByLabelText(/Tag Name/i);
     fireEvent.change(input, { target: { value: '   ' } });
 
-    const saveBtn = screen.getByRole('button', { name: /Save Changes/i });
+    const saveBtn = screen.getByRole('button', { name: /Save changes/i });
     expect(saveBtn).toBeDisabled();
     expect(tagsApi.updateTag).not.toHaveBeenCalled();
   });
@@ -171,13 +171,13 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Edit tag Breakout Setup/i }));
 
-    const saveBtn = screen.getByRole('button', { name: /Save Changes/i });
+    const saveBtn = screen.getByRole('button', { name: /Save changes/i });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(tagsApi.updateTag).toHaveBeenCalled();
       const toasts = useToastStore.getState().toasts;
-      expect(toasts.some((t) => t.title === 'Update Failed')).toBe(true);
+      expect(toasts.some((t) => t.title === 'Not saved')).toBe(true);
     });
   });
 
@@ -200,12 +200,12 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     const input = screen.getByLabelText(/Tag Name/i);
     fireEvent.change(input, { target: { value: 'Breakout Setup Pro' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /Edit Strategy Tag/i })).not.toBeInTheDocument();
       const toasts = useToastStore.getState().toasts;
-      expect(toasts.some((t) => t.title === 'Tag Updated')).toBe(true);
+      expect(toasts.some((t) => t.title === 'Tag saved')).toBe(true);
     });
   });
 
@@ -274,7 +274,7 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     await waitFor(() => {
       expect(tagsApi.deleteTag).toHaveBeenCalledWith('tag-1', 'acc-1');
       const toasts = useToastStore.getState().toasts;
-      expect(toasts.some((t) => t.title === 'Deletion Failed')).toBe(true);
+      expect(toasts.some((t) => t.title === 'Not deleted')).toBe(true);
     });
   });
 
@@ -294,7 +294,7 @@ describe('TagsView - P3 Strategy Tag Management & Editing', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Edit tag Breakout Setup/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tags', 'acc-1'] });

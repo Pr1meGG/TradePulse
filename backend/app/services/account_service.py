@@ -74,6 +74,8 @@ class AccountService:
             account.source_timezone = data.source_timezone
         if data.initial_balance is not None:
             account.initial_balance = data.initial_balance
+        if "plan" in data.model_fields_set:
+            account.plan = (data.plan or "").strip() or None
         if data.is_active is not None:
             account.is_active = data.is_active
 

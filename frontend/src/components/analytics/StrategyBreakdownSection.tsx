@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi } from '../../api/analyticsApi';
+import { keepBook, useScope } from '../filters/useScope';
 import type { LedgerFilter } from '../../types/trade';
 import { Button } from '../ui/Button';
 import { BreakdownExplorer } from './BreakdownExplorer';
@@ -16,9 +17,11 @@ export function StrategyBreakdownSection({
   onManageTags,
   onOpenTrades,
 }: StrategyBreakdownSectionProps) {
+  const scope = useScope(accountId);
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ['analytics', 'breakdowns', accountId, 'strategy'],
-    queryFn: () => analyticsApi.getBreakdowns(accountId, 'strategy'),
+    queryKey: ['analytics', 'breakdowns', accountId, 'strategy', ...scope.key],
+    queryFn: () => analyticsApi.getBreakdowns(accountId, 'strategy', scope.params),
+    placeholderData: keepBook(accountId),
     enabled: !!accountId,
   });
 

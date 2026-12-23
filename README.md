@@ -6,7 +6,9 @@ TradePulse is a trading journal for reviewing closed trades. I built it for a tr
 
 - Log a trade with its strategy, exit reason and notes, or import a supported MT4/MT5 CSV or XLSX statement.
 - Review invalid rows and duplicate tickets before confirming an import. Roll back a batch if needed.
-- Filter the ledger by date, symbol or exit result. Export the full set of matching trades to CSV, including matches beyond the current page.
+- Filter by date, symbol, strategy, side, exit, habit or tag. The same filters apply on the dashboard, ledger and analytics. Export the full set of matching trades to CSV, including matches beyond the current page.
+- Import a hand-kept journal sheet with its comments. Each comment gets its own line in the trade's note.
+- Write your trading plan in Settings and see it beside each trade as you rate it.
 - Review net P&L, profit factor, drawdown and the equity curve for each account. Compare results by strategy and inspect the performance calendar.
 
 The interface displays amounts in INR without currency conversion. Use INR-denominated values for accurate labels.
@@ -20,6 +22,8 @@ The interface displays amounts in INR without currency conversion. Use INR-denom
 ![Ledger](docs/screenshots/ledger.png)
 
 ![Analytics](docs/screenshots/analytics.png)
+
+![Habits](docs/screenshots/habits.png)
 
 ## How it works
 
@@ -58,11 +62,24 @@ python -m app.core.backup
 
 To restore, stop the API, move `tradepulse.db` and any `tradepulse.db-wal` and `tradepulse.db-shm` beside it to a safe place, then copy a backup to `tradepulse.db`.
 
-There is no login yet, so do not put the API on a public address.
+## Share it for a while
+
+With the API running, build the app, serve it, and open a Cloudflare quick tunnel in another terminal. This needs `cloudflared` and no account.
+
+```sh
+cd frontend
+npm run build && npm run preview
+```
+
+```sh
+cloudflared tunnel --url http://localhost:4173
+```
+
+There is no login. Anyone with the link can read, change and delete the journal, so stop the tunnel when you are done. Each run gets a new link.
 
 ## Verification
 
-A local run passed 168 pytest tests and 121 Vitest tests.
+A local run passed 187 pytest tests and 137 Vitest tests.
 
 Run `python -m pytest` in `backend/` with the virtual environment active and `npm test` in `frontend/`.
 

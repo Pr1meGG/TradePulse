@@ -41,12 +41,12 @@ export function Tabs<T extends string>({ label, options, value, onChange }: Tabs
       ref={rowRef}
       role="group"
       aria-label={label}
-      className="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-fill p-1 [scrollbar-width:none]"
+      className="relative flex w-fit max-w-full gap-0.5 ring-panel overflow-x-auto rounded-xl bg-surface p-1 [scrollbar-width:none]"
     >
       <span
         ref={pillRef}
         aria-hidden="true"
-        className="absolute inset-y-1 left-0 rounded-full bg-pill shadow-(--pill-shadow) transition-[transform,width] duration-300 ease-spring"
+        className="absolute inset-y-1 left-0 rounded-[12px] bg-pill shadow-(--pill-shadow) transition-[transform,width] duration-300 ease-spring"
       />
       {options.map((option) => (
         <button
@@ -54,7 +54,7 @@ export function Tabs<T extends string>({ label, options, value, onChange }: Tabs
           type="button"
           aria-pressed={option.id === value}
           onClick={() => onChange(option.id)}
-          className={`relative min-h-9 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-medium outline-offset-[-2px] transition-colors duration-150 ${
+          className={`relative min-h-9 shrink-0 whitespace-nowrap rounded-[12px] px-3.5 text-sm font-medium outline-offset-[-2px] transition-colors duration-150 ${
             option.id === value ? 'text-ink' : 'text-muted hover:text-ink'
           }`}
         >

@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { tradesApi } from '../../api/tradesApi';
+import { keepBook, useScope } from '../filters/useScope';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Pnl } from '../ui/Pnl';
@@ -21,10 +22,13 @@ export const RecentTradesTable: React.FC<RecentTradesTableProps> = ({
   onSelectTrade,
   onViewAllTrades,
 }) => {
+  const scope = useScope(accountId);
   const { data, isLoading } = useQuery({
-    queryKey: ['trades', 'recent', accountId],
+    queryKey: ['trades', 'recent', accountId, ...scope.key],
+    placeholderData: keepBook(accountId),
     queryFn: () =>
       tradesApi.getTrades({
+        ...scope.params,
         account_id: accountId,
         page: 1,
         page_size: 10,

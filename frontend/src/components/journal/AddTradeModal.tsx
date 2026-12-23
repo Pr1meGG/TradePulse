@@ -9,6 +9,7 @@ import { tradesApi } from '../../api/tradesApi';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { useToastStore } from '../../stores/useToastStore';
 import type { ManualTradeCreate } from '../../types/trade';
+import { HabitPicker } from '../habits/HabitPicker';
 import { ManualTradeFields } from './manualTradeForm';
 import {
   buildStrategyOptions,
@@ -39,6 +40,7 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
   const [values, setValues] = useState<ManualTradeFormValues>(INITIAL_MANUAL_TRADE_VALUES);
   const [note, setNote] = useState('');
   const noteId = useId();
+  const [habitIds, setHabitIds] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<ManualTradeFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<'close' | 'next' | null>(null);
@@ -92,6 +94,7 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
   const resetForm = () => {
     setValues(INITIAL_MANUAL_TRADE_VALUES);
     setNote('');
+    setHabitIds([]);
     setFieldErrors({});
     setFormError(null);
   };
@@ -102,7 +105,7 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
       queryClient.invalidateQueries({ queryKey: ['trades'] });
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
       addToast({
-        title: 'Trade registered successfully',
+        title: 'Trade added',
         type: 'success',
       });
 
@@ -164,7 +167,7 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
     const validation = validateManualTradeForm(values);
     if (!validation.payload) {
       setFieldErrors(validation.errors);
-      setFormError(validation.error || 'Please check the highlighted fields.');
+      setFormError(validation.error || 'Check the fields marked in red.');
       return;
     }
 
@@ -182,6 +185,7 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
       strategy: validation.payload.strategy,
       result: validation.payload.result,
       ...(note.trim() && { logic: note.trim() }),
+      ...(habitIds.length > 0 && { tag_ids: habitIds }),
     };
 
     createMutation.mutate({ payload, addNext });
@@ -246,6 +250,14 @@ const AddTradeModalContent: React.FC<AddTradeModalContentProps> = ({
             className="field field-sizing-content max-h-40 resize-none"
           />
         </div>
+
+        <HabitPicker
+          accountId={accountId}
+          selected={habitIds}
+          onChange={setHabitIds}
+          note={note}
+          disabled={isSubmitting}
+        />
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
           <Button

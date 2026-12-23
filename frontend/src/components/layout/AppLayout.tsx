@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Header } from './Header';
 import {
-  isTradesDestination,
   type NavDestination,
   type NavNavigateOptions,
 } from './navigation';
@@ -62,21 +61,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     };
   }, []);
 
-  // The ledger's filter bar is sticky, which `overflow-x: hidden` would break.
-  const isLedger = isTradesDestination(currentDestination);
-
   return (
-    <div className="app-ground flex min-h-dvh flex-col bg-canvas text-ink-2 fit:h-dvh">
+    <div className="app-ground flex min-h-dvh flex-col text-ink-2 fit:h-dvh">
       <Header
         ref={headerRef}
         activeDestination={currentDestination}
         onNavigate={handleNavigate}
       />
 
+      {/* `clip`, because the sticky filter bar would break inside `overflow-x: hidden`. */}
       <main
-        className={`mx-auto w-full min-w-0 max-w-[90rem] flex-1 px-3 pb-24 pt-2 sm:px-4 md:px-6 md:pb-6 fit:min-h-0 fit:overflow-y-auto fit:pb-5 fit:pt-2 ${
-          isLedger ? 'overflow-x-clip' : 'overflow-x-hidden'
-        }`}
+        className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 overflow-x-clip px-3 pb-24 pt-2 sm:px-4 md:px-6 md:pb-6 fit:min-h-0 fit:overflow-y-auto fit:pb-5 fit:pt-2"
       >
         {children}
       </main>

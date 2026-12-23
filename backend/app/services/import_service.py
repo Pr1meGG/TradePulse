@@ -38,7 +38,7 @@ class ImportService:
         parser = ParserDetector.detect_parser(file_content, filename)
         if not parser:
             raise ValidationException(
-                "Unsupported file format. Please upload a valid MetaTrader 4/5 (.xlsx, .xls, .csv) report or Trade Journal sheet."
+                "This file cannot be read. Upload a MetaTrader 4 or 5 report or a trade journal sheet, as .xlsx or .csv."
             )
 
         # Parse candidates

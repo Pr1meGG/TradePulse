@@ -88,7 +88,7 @@ export function buildStrategyOptions(
 
   add(GUARANTEED_STRATEGY);
   for (const s of savedStrategies) add(s);
-  for (const tag of accountTags) add(tag.name);
+  for (const tag of accountTags) if (tag.kind !== 'HABIT') add(tag.name);
   add(currentStrategy);
 
   const rest = Array.from(seen.entries())
@@ -254,5 +254,5 @@ export const choiceClass = (selected: boolean) =>
   `flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-[background-color,color,scale] duration-200 ease-spring active:scale-[0.97] disabled:opacity-60 ${
     selected
       ? 'bg-accent text-white shadow-(--button-shadow)'
-      : 'bg-fill text-ink hover:bg-fill-hover'
+      : 'ring-panel bg-fill text-ink hover:bg-fill-hover'
   }`;

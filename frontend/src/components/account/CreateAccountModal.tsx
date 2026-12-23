@@ -30,14 +30,14 @@ export const CreateAccountModal: React.FC = () => {
       setAccountNumber('');
       addToast({
         type: 'success',
-        title: 'Account Created',
-        description: `Successfully created "${newAccount.name}"`,
+        title: 'Book created',
+        description: `"${newAccount.name}" is ready for trades.`,
       });
     },
     onError: (err: Error) => {
       addToast({
         type: 'error',
-        title: 'Creation Failed',
+        title: 'Not created',
         description: err.message,
       });
     },
@@ -65,7 +65,7 @@ export const CreateAccountModal: React.FC = () => {
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <Field label="Account Name">
+        <Field label="Book name">
           <input
             type="text"
             data-autofocus

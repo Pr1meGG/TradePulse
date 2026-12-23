@@ -1,9 +1,9 @@
 import io
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import openpyxl
 
-from app.ingestion.custom_journal_parser import CustomJournalParser
+from app.ingestion.custom_journal_parser import CustomJournalParser, _comments
 from app.ingestion.detector import ParserDetector
 from app.ingestion.mt4_mt5_parser import MT4MT5Parser
 from app.ingestion.normalizer import ValueNormalizer
@@ -93,10 +93,10 @@ def test_custom_journal_workbook_dates_results_and_notes():
     first, second, _, bep = (rows[("journal", n)] for n in (2, 3, 4, 5))
     assert (first.result, first.strategy, first.trade_type) == ("TP", "radar", "SELL")
     assert (second.result, second.strategy, second.trade_type) == ("SL", None, "BUY")
-    assert second.notes == "long at support | late entry"
+    assert second.notes == "Long at support\nLate entry"
     assert rows[("journal", 4)].result == "TRAILING_SL"
-    assert (bep.result, bep.notes) == (None, "bep")
-    assert rows[("crypto", 3)].notes == "crypto | long"
+    assert (bep.result, bep.notes) == (None, "Result: BEP")
+    assert rows[("crypto", 3)].notes == "Long\nSheet: crypto"
     assert any("row 12" in warning for warning in result.warnings)
 
 
@@ -118,7 +118,7 @@ async def test_journal_import_keeps_result_strategy_and_notes(client):
     trades = (await client.get(f"/api/v1/trades?account_id={account_id}&strategy=radar")).json()
     [trade] = trades["data"]
     assert trade["result"] == "TP"
-    assert trade["annotation"]["notes"] == "short radar"
+    assert trade["annotation"]["notes"] == "Short radar"
 
 
 def test_row_validator_catches_invalid_rows():
@@ -264,10 +264,10 @@ def test_swap_semantics_absence_yields_none(synthetic_mt_xlsx: bytes):
 def test_swap_semantics_presence_preserves_values():
     """Verify that when a Swap column is explicitly present with 0.0 or non-zero, it is preserved."""
     csv_with_swap = (
-        "Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
-        "1001,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,0.00,10.00\n"
-        "1002,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,-2.50,10.00\n"
-    ).encode("utf-8")
+        b"Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
+        b"1001,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,0.00,10.00\n"
+        b"1002,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,-2.50,10.00\n"
+    )
 
     parser = MT4MT5Parser()
     result = parser.parse(csv_with_swap, "trades_with_swap.csv", "UTC")
@@ -277,3 +277,8 @@ def test_swap_semantics_presence_preserves_values():
     assert result.candidates[1].swap == -2.50
     assert result.candidates[1].net_pnl == 7.00  # 10.00 - 0.50 + 0.00 - 2.50
 
+
+def test_comments_are_read_from_every_column_and_tidied():
+    row = [None] * 5 + ["  long  radar ,  fomo ", time(2, 38), None, "1:2.5", "june ", "late"]
+    assert _comments(row) == ["Long radar, fomo", "2:38", "Risk to reward 1:2.5", "Late"]
+    assert _comments(row[:5]) == []

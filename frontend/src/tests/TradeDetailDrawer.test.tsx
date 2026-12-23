@@ -267,7 +267,7 @@ describe('TradeDetailDrawer Component', () => {
         target: { value: 'ethusd' },
       });
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledTimes(1);
@@ -306,7 +306,7 @@ describe('TradeDetailDrawer Component', () => {
       const resultGroup = within(form).getByRole('group', { name: /Result/i });
       fireEvent.click(within(resultGroup).getByRole('button', { name: /^Manual close$/i }));
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledWith(
@@ -368,7 +368,7 @@ describe('TradeDetailDrawer Component', () => {
         target: { value: '  London Fade  ' },
       });
 
-      fireEvent.click(within(form).getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(within(form).getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(tradesApi.updateTrade).toHaveBeenCalledWith(
@@ -502,7 +502,7 @@ describe('TradeDetailDrawer Component', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Edit trade/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
       await waitFor(() => {
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['trades'] });

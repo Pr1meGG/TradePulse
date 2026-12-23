@@ -5,6 +5,8 @@ import { useAccountStore } from '../stores/useAccountStore';
 import { START_PANELS, usePreferencesStore } from '../stores/usePreferencesStore';
 import { analyticsApi } from '../api/analyticsApi';
 import type { LedgerFilter } from '../types/trade';
+import { NoMatches, SharedFilterBar } from '../components/filters/SharedFilterBar';
+import { keepBook, useScope } from '../components/filters/useScope';
 import { StrategyBreakdownSection } from '../components/analytics/StrategyBreakdownSection';
 import { KPIHeader } from '../components/dashboard/KPIHeader';
 import { EquityCurveChart } from '../components/dashboard/EquityCurveChart';
@@ -32,20 +34,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [panel, setPanel] = useState(() => usePreferencesStore.getState().startPanel);
   const [isFocused, setIsFocused] = useState(false);
 
+  const scope = useScope(selectedAccountId);
+
   const {
     data: summary,
     isLoading: isSummaryLoading,
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['analytics', 'summary', selectedAccountId],
-    queryFn: () => (selectedAccountId ? analyticsApi.getSummary(selectedAccountId) : null),
+    queryKey: ['analytics', 'summary', selectedAccountId, ...scope.key],
+    queryFn: () => (selectedAccountId ? analyticsApi.getSummary(selectedAccountId, scope.params) : null),
+    placeholderData: keepBook(selectedAccountId),
     enabled: !!selectedAccountId,
   });
 
   const { data: equityData = [], isLoading: isEquityLoading } = useQuery({
-    queryKey: ['analytics', 'equity-curve', selectedAccountId],
-    queryFn: () => (selectedAccountId ? analyticsApi.getEquityCurve(selectedAccountId) : []),
+    queryKey: ['analytics', 'equity-curve', selectedAccountId, ...scope.key],
+    queryFn: () => (selectedAccountId ? analyticsApi.getEquityCurve(selectedAccountId, scope.params) : []),
+    placeholderData: keepBook(selectedAccountId),
     enabled: !!selectedAccountId,
   });
 
@@ -71,6 +77,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }
 
   if (!isSummaryLoading && summary?.total_trades === 0) {
+    if (scope.isFiltered) {
+      return (
+        <div className="page">
+          <SharedFilterBar accountId={selectedAccountId} />
+          <NoMatches accountId={selectedAccountId} />
+        </div>
+      );
+    }
     return (
       <Card>
         <EmptyState
@@ -100,6 +114,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="page">
+      <SharedFilterBar accountId={selectedAccountId} />
       {!isFocused && (
         <KPIHeader
           summary={summary || null}
@@ -122,7 +137,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      <div key={panel} className="panel enter-rise">
+      <div key={panel} className="panel enter-rise fit:min-h-72">
         {panel === 'equity' &&
           (isEquityLoading ? (
             <Skeleton className="h-96 w-full rounded-xl fit:h-full" />

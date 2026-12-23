@@ -1,26 +1,16 @@
 import { apiClient } from './client';
 import type { APIResponse } from '../types/common';
+import { buildFilterParams, type TradeFilterParams } from './filterParams';
 import type {
   ManualTradeCreate,
-  ResultFilterValue,
   Trade,
   TradeAnnotationUpdate,
   TradeFilterState,
   TradeUpdate,
 } from '../types/trade';
 
-const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-export interface TradeQueryParams {
+export interface TradeQueryParams extends TradeFilterParams {
   account_id: string;
-  start_date?: string;
-  end_date?: string;
-  symbol?: string;
-  trade_type?: 'BUY' | 'SELL';
-  result?: ResultFilterValue;
-  strategy?: string;
-  tag_id?: string;
-  search?: string;
   exclude_demo?: boolean;
   page: number;
   page_size: number;
@@ -35,64 +25,22 @@ export interface TradesListResult {
   pageSize: number;
 }
 
-function normalizeDateParam(value: string | undefined, bound: 'start' | 'end'): string | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  if (DATE_ONLY_PATTERN.test(trimmed)) {
-    return bound === 'start' ? `${trimmed}T00:00:00.000Z` : `${trimmed}T23:59:59.999999Z`;
-  }
-  if (bound === 'end' && /^\d{4}-\d{2}-\d{2}T23:59:59\.999Z$/.test(trimmed)) {
-    return `${trimmed.slice(0, 10)}T23:59:59.999999Z`;
-  }
-  return trimmed;
-}
-
 /**
  * Build the canonical query params shared by GET /trades and GET /trades/export
- * so list rows and downloaded CSV match the same account, filters, sort, and page.
+ * so list rows and downloaded CSV match the same account, filters, and sort.
  */
 export function buildTradeQueryParams(
   params: Partial<TradeFilterState> & { account_id: string }
 ): TradeQueryParams {
-  const query: TradeQueryParams = {
+  return {
     account_id: params.account_id.trim(),
     page: params.page && params.page >= 1 ? Math.floor(params.page) : 1,
     page_size: params.page_size && params.page_size >= 1 ? Math.floor(params.page_size) : 50,
     sort_by: params.sort_by?.trim() || 'close_time',
     sort_order: params.sort_order === 'asc' ? 'asc' : 'desc',
+    ...buildFilterParams(params),
+    ...(params.exclude_demo !== undefined && { exclude_demo: params.exclude_demo }),
   };
-
-  const startDate = normalizeDateParam(params.start_date, 'start');
-  if (startDate) query.start_date = startDate;
-
-  const endDate = normalizeDateParam(params.end_date, 'end');
-  if (endDate) query.end_date = endDate;
-
-  const symbol = params.symbol?.trim().toUpperCase();
-  if (symbol) query.symbol = symbol;
-
-  if (params.trade_type === 'BUY' || params.trade_type === 'SELL') {
-    query.trade_type = params.trade_type;
-  }
-
-  if (params.result) {
-    query.result = params.result;
-  }
-
-  const strategy = params.strategy?.trim();
-  if (strategy) query.strategy = strategy;
-
-  const tagId = params.tag_id?.trim();
-  if (tagId) query.tag_id = tagId;
-
-  const search = params.search?.trim();
-  if (search) query.search = search;
-
-  if (params.exclude_demo !== undefined) {
-    query.exclude_demo = params.exclude_demo;
-  }
-
-  return query;
 }
 
 export const tradesApi = {
@@ -170,17 +118,17 @@ export const tradesApi = {
     return res.data.data;
   },
 
+  /** Every trade that matches the filters, in the ledger's order. Leaving the page out asks for all. */
   async exportCsv(
     params: Partial<TradeFilterState> & { account_id: string },
     signal?: AbortSignal
   ): Promise<Blob> {
-    const queryParams = buildTradeQueryParams(params);
     const res = await apiClient.get('/trades/export', {
-      params: queryParams,
+      params: { ...buildTradeQueryParams(params), page: undefined, page_size: undefined },
       responseType: 'blob',
       signal,
     });
-    return res.data;
+    // Excel reads a CSV as UTF-8 only when it opens with this mark.
+    return new Blob(['\ufeff', res.data], { type: 'text/csv;charset=utf-8' });
   },
 };
-

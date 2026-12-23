@@ -91,7 +91,7 @@ export const ImportHistoryTable: React.FC<ImportHistoryTableProps> = ({
                           {formatDateTime(batch.committed_at!)}
                         </span>
                       ) : (
-                        <span title={`Previewed ${formatDateTime(batch.created_at)} — not yet committed`}>
+                        <span title={`Previewed ${formatDateTime(batch.created_at)}, not imported yet`}>
                           {formatDateTime(batch.created_at)}
                         </span>
                       )}

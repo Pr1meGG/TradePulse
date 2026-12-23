@@ -95,7 +95,7 @@ export function FaceOff({ long, short, onOpenTrades }: FaceOffProps) {
                             ? 'bg-loss'
                             : index === 0
                               ? 'bg-linear-to-l from-accent to-link'
-                              : 'bg-linear-to-r from-[#c98a00] to-mark'
+                              : 'bg-linear-to-r from-[#1f7fb5] to-mark'
                         }`}
                         style={{ width: `${(Math.abs(entry ?? 0) / max) * 100}%` }}
                       />
