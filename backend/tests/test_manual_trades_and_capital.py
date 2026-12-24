@@ -105,7 +105,7 @@ async def test_capital_events_crud_and_kpi_impact(client: AsyncClient):
         },
     )
     assert deposit_res.status_code == 201
-    deposit_id = deposit_res.json()["data"]["id"]
+    assert deposit_res.json()["data"]["id"]
 
     # 2. Add Withdrawal
     withdrawal_res = await client.post(

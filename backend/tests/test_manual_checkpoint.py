@@ -216,9 +216,9 @@ async def test_progress_eligibility_vs_demo_import_legacy_and_account_isolation(
     assert legacy_t["is_progress_eligible"] is False
 
     csv_bytes = (
-        "Ticket,Open Time,Type,Size,Item,Open Price,Close Time,Close Price,Profit\n"
-        "IMP-901,2026.05.03 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.03 10:00:00,1.1050,50.00\n"
-    ).encode()
+        b"Ticket,Open Time,Type,Size,Item,Open Price,Close Time,Close Price,Profit\n"
+        b"IMP-901,2026.05.03 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.03 10:00:00,1.1050,50.00\n"
+    )
     prev = await client.post(
         "/api/v1/imports/preview",
         data={"account_id": acc_a},
@@ -338,11 +338,11 @@ async def test_repeated_file_tickets_preview_and_commit_counts(client: AsyncClie
     account_id = await _create_account(client, "Duplicate Tickets Book")
 
     csv_content = (
-        "Ticket,Open Time,Type,Size,Item,Open Price,Close Time,Close Price,Profit\n"
-        "SYNTH-101,2026.05.05 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.05 10:00:00,1.1020,20.00\n"
-        "SYNTH-101,2026.05.05 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.05 10:00:00,1.1020,20.00\n"
-        "SYNTH-102,2026.05.05 11:00:00,sell,0.20,GBPUSD,1.2500,2026.05.05 12:00:00,1.2480,40.00\n"
-    ).encode()
+        b"Ticket,Open Time,Type,Size,Item,Open Price,Close Time,Close Price,Profit\n"
+        b"SYNTH-101,2026.05.05 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.05 10:00:00,1.1020,20.00\n"
+        b"SYNTH-101,2026.05.05 09:00:00,buy,0.10,EURUSD,1.1000,2026.05.05 10:00:00,1.1020,20.00\n"
+        b"SYNTH-102,2026.05.05 11:00:00,sell,0.20,GBPUSD,1.2500,2026.05.05 12:00:00,1.2480,40.00\n"
+    )
 
     prev_1 = await client.post(
         "/api/v1/imports/preview",
@@ -395,10 +395,10 @@ async def test_synthetic_custom_journal_placeholder_masking(
 
     # 1. Synthetic Custom Journal CSV upload keeps placeholder fields NULL
     journal_csv = (
-        "DATE,DAY,DIRECTION,RESULT,P/L\n"
-        "2026-05-06,Wed,BUY,TP,120.50\n"
-        "2026-05-07,Thu,SELL,SL,-30.25\n"
-    ).encode()
+        b"DATE,DAY,DIRECTION,RESULT,P/L\n"
+        b"2026-05-06,Wed,BUY,TP,120.50\n"
+        b"2026-05-07,Thu,SELL,SL,-30.25\n"
+    )
     prev = await client.post(
         "/api/v1/imports/preview",
         data={"account_id": account_id},

@@ -208,7 +208,7 @@ async def test_duplicate_name_collision_handling(client: AsyncClient):
     tag1 = await client.post(
         "/api/v1/tags", json={"account_id": acc1_id, "name": "Momentum", "color": "#3B82F6"}
     )
-    tag1_id = tag1.json()["data"]["id"]
+    assert tag1.json()["data"]["id"]
 
     tag2 = await client.post(
         "/api/v1/tags", json={"account_id": acc1_id, "name": "Mean Reversion", "color": "#10B981"}

@@ -1,11 +1,9 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.annotation import TradeAnnotation
-from app.models.import_batch import ImportBatch
 from app.models.raw_record import RawImportRecord
 from app.models.tag import Tag, trade_tags
 from app.models.trade import Trade

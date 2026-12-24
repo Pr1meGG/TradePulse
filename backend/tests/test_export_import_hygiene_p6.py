@@ -10,7 +10,6 @@ from httpx import AsyncClient
 
 from app.services.trade_service import _sanitize_csv_cell
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -25,14 +24,14 @@ async def _acc(client: AsyncClient, name: str) -> str:
 def _ingestion_csv() -> bytes:
     """Malicious + benign symbol matrix (valid CSV; Item column quoted)."""
     return (
-        "Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
-        '99901,2025.05.14 10:00:00,buy,0.10,"=HYPERLINK(""http://evil"",""x"")",1100.00,0.00,0.00,2025.05.14 11:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-        '99902,2025.05.14 12:00:00,buy,0.10,+CMD,1100.00,0.00,0.00,2025.05.14 13:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-        '99903,2025.05.14 14:00:00,buy,0.10,-CMD,1100.00,0.00,0.00,2025.05.14 15:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-        '99904,2025.05.14 16:00:00,buy,0.10,@SUM(1+1),1100.00,0.00,0.00,2025.05.14 17:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-        '99905,2025.05.14 18:00:00,buy,0.10,EURUSD,1100.00,0.00,0.00,2025.05.14 19:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-        '99906,2025.05.14 20:00:00,buy,0.10,"A,BC",1100.00,0.00,0.00,2025.05.14 21:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
-    ).encode("utf-8")
+        b"Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
+        b'99901,2025.05.14 10:00:00,buy,0.10,"=HYPERLINK(""http://evil"",""x"")",1100.00,0.00,0.00,2025.05.14 11:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+        b'99902,2025.05.14 12:00:00,buy,0.10,+CMD,1100.00,0.00,0.00,2025.05.14 13:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+        b'99903,2025.05.14 14:00:00,buy,0.10,-CMD,1100.00,0.00,0.00,2025.05.14 15:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+        b'99904,2025.05.14 16:00:00,buy,0.10,@SUM(1+1),1100.00,0.00,0.00,2025.05.14 17:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+        b'99905,2025.05.14 18:00:00,buy,0.10,EURUSD,1100.00,0.00,0.00,2025.05.14 19:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+        b'99906,2025.05.14 20:00:00,buy,0.10,"A,BC",1100.00,0.00,0.00,2025.05.14 21:00:00,1110.00,-0.50,0.00,0.00,10.00\n'
+    )
 
 
 async def _import_file(client: AsyncClient, account_id: str, content: bytes, filename: str):
@@ -222,7 +221,6 @@ async def test_commit_single_winner_claim(client: AsyncClient):
     batch_id = preview["batch_id"]
 
     # Simulate a concurrent winner by claiming first, then racing the loser
-    from app.services.import_service import ImportService
 
     winner_res = await client.post(f"/api/v1/imports/{batch_id}/commit?account_id={account_id}")
     assert winner_res.status_code == 200

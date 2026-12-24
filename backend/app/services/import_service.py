@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -60,7 +60,8 @@ class ImportService:
 
         # Duplicate-file detection (account-scoped; never leaks other accounts).
         file_hash = hashlib.sha256(file_content).hexdigest()
-        warnings: list[str] = list(parse_result.warnings)
+        # Errors from a file that was only partly read must be seen before commit.
+        warnings: list[str] = [*parse_result.errors, *parse_result.warnings]
         prior_hash_res = await db.execute(
             select(ImportBatch.file_hash)
             .where(ImportBatch.account_id == account_id, ImportBatch.file_hash == file_hash)
@@ -155,7 +156,9 @@ class ImportService:
         await db.flush()
 
         # Save raw import records for auditing
-        for candidate, row_errors in zip(parse_result.candidates, row_errors_by_index):
+        for candidate, row_errors in zip(
+            parse_result.candidates, row_errors_by_index, strict=True
+        ):
             raw_rec = RawImportRecord(
                 batch_id=batch.id,
                 row_number=candidate.row_number,
@@ -400,17 +403,13 @@ class ImportService:
             await db.rollback()
             raise DuplicateException("This import was changed just now. Reload and try again.")
 
-        # Find and delete all trades created by this batch
-        trades_query = select(Trade).where(Trade.import_batch_id == batch_id)
+        # One statement for every trade of this batch: per-row deletes cost two round
+        # trips a trade and time out on large imports. Annotations and tag links go
+        # with them through ON DELETE CASCADE.
+        trades_delete = delete(Trade).where(Trade.import_batch_id == batch_id)
         if account_id is not None:
-            trades_query = trades_query.where(Trade.account_id == account_id)
-
-        trades_res = await db.execute(trades_query)
-        trades = list(trades_res.scalars().all())
-        deleted_trades_count = len(trades)
-
-        for trade in trades:
-            await db.delete(trade)
+            trades_delete = trades_delete.where(Trade.account_id == account_id)
+        deleted_trades_count = (await db.execute(trades_delete)).rowcount
 
         # Delete the batch itself (cascades to raw_import_records)
         await db.delete(batch)

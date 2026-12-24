@@ -67,8 +67,13 @@ class LoginService:
         await db.commit()
 
     @staticmethod
-    async def _take_attempt(db: AsyncSession, address: str) -> None:
-        """Record this try, then count. Counting first would let parallel tries all pass."""
+    async def _take_attempt(db: AsyncSession, address: str) -> int | None:
+        """Record this try, then count. Counting first would let parallel tries all pass.
+
+        Too many tries from this address are refused outright. Too many in total only
+        refuse a wrong password: the seconds to wait are returned, so strangers spread
+        over many addresses cannot lock the owner out of their own journal.
+        """
         now = datetime.now(UTC)
         attempt = LoginAttempt(id=str(uuid.uuid4()), address=address, attempted_at=now)
         await db.execute(
@@ -76,9 +81,9 @@ class LoginService:
         )
         db.add(attempt)
         await db.commit()
-        for limit, scope in (
-            (ATTEMPTS_PER_ADDRESS, LoginAttempt.address == address),
-            (ATTEMPTS_IN_TOTAL, LoginAttempt.address.is_not(None)),
+        for limit, scope, refuse in (
+            (ATTEMPTS_PER_ADDRESS, LoginAttempt.address == address, True),
+            (ATTEMPTS_IN_TOTAL, LoginAttempt.address.is_not(None), False),
         ):
             count, oldest = (
                 await db.execute(
@@ -89,8 +94,11 @@ class LoginService:
                 # A refused try does not count, or pressing again would extend the wait.
                 await db.delete(attempt)
                 await db.commit()
-                wait = oldest + ATTEMPT_WINDOW - now
-                raise TooManyAttemptsException(max(1, int(wait.total_seconds())))
+                wait = max(1, int((oldest + ATTEMPT_WINDOW - now).total_seconds()))
+                if refuse:
+                    raise TooManyAttemptsException(wait)
+                return wait
+        return None
 
     @staticmethod
     async def _start_session(db: AsyncSession, login: Login) -> str:
@@ -112,13 +120,15 @@ class LoginService:
     @staticmethod
     async def sign_in(db: AsyncSession, login_id: str, password: str, address: str) -> str:
         """Return a new session token."""
-        await LoginService._take_attempt(db, address)
+        busy_for = await LoginService._take_attempt(db, address)
         login = (
             await db.execute(select(Login).where(Login.login_id == login_id.strip().lower()))
         ).scalar_one_or_none()
         stored = login.password_hash if login else NOBODY
         await db.rollback()  # Hold no connection while the slow check runs.
         if not await check_password(password, stored) or login is None:
+            if busy_for is not None:
+                raise TooManyAttemptsException(busy_for)
             raise SignInRequiredException("That login ID and password do not match.")
         # The password may have been changed while this one was being checked.
         login = await db.get(Login, 1, populate_existing=True, with_for_update=True)
@@ -167,9 +177,11 @@ class LoginService:
     ) -> str:
         """Sign out every device and return a fresh session for this one."""
         # A stolen session must not allow endless guesses at the password.
-        await LoginService._take_attempt(db, address)
+        busy_for = await LoginService._take_attempt(db, address)
         stored = login.password_hash
         if not await check_password(current, stored):
+            if busy_for is not None:
+                raise TooManyAttemptsException(busy_for)
             raise ValidationException("The current password is wrong.")
         if problem := password_problem(new, login.login_id):
             raise ValidationException(problem)

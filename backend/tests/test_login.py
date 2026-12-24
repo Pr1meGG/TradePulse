@@ -228,3 +228,13 @@ async def test_parallel_tries_cannot_slip_past_the_limit(tmp_path, monkeypatch):
     await asyncio.gather(*(guess() for _ in range(30)), return_exceptions=True)
     await engine.dispose()
     assert 0 < checked <= 5
+
+
+async def test_strangers_on_many_addresses_cannot_lock_the_owner_out(private, db_session):
+    now = datetime.now(UTC)
+    for n in range(101):
+        db_session.add(LoginAttempt(id=f"stranger-{n}", address=f"203.0.113.{n}", attempted_at=now))
+    await db_session.commit()
+
+    assert (await sign_in(private, password="wrong")).status_code == 429
+    assert (await sign_in(private)).status_code == 200

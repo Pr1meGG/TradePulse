@@ -126,10 +126,10 @@ async def test_trades_explicit_swap_preservation(client: AsyncClient):
     account_id = acc_res.json()["data"]["id"]
 
     csv_with_swap = (
-        "Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
-        "99001,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,0.00,10.00\n"
-        "99002,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,-1.75,10.00\n"
-    ).encode("utf-8")
+        b"Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
+        b"99001,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,0.00,10.00\n"
+        b"99002,2025.05.14 10:00:00,buy,0.10,XAUUSD,2350.00,0.00,0.00,2025.05.14 11:00:00,2360.00,-0.50,0.00,-1.75,10.00\n"
+    )
 
     files = {
         "file": (

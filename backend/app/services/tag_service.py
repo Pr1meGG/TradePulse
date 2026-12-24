@@ -102,11 +102,13 @@ class TagService:
         tag = await TagService.get_owned_tag(db, tag_id, account_id)
         wanted = set(trade_ids)
         res = await db.execute(
-            select(Trade).where(Trade.account_id == account_id).options(selectinload(Trade.tags))
+            select(Trade)
+            .where(Trade.account_id == account_id, Trade.id.in_(wanted))
+            .options(selectinload(Trade.tags))
         )
         added = 0
         for trade in res.scalars():
-            if trade.id in wanted and tag not in trade.tags:
+            if tag not in trade.tags:
                 trade.tags.append(tag)
                 added += 1
         await db.commit()

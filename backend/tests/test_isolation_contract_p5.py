@@ -11,7 +11,6 @@ Contract under test:
 import pytest
 from httpx import AsyncClient
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -583,10 +582,10 @@ async def test_imports_pagination_validation_and_meta(client):
 # ---------------------------------------------------------------------------
 
 CSV_TWO_TRADES = (
-    "Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
-    "88001,2025.05.14 10:00:00,buy,0.10,EURUSD,1100.00,0.00,0.00,2025.05.14 11:00:00,1110.00,-0.50,0.00,0.00,10.00\n"
-    "88002,2025.05.15 10:00:00,sell,0.10,GBPUSD,1500.00,0.00,0.00,2025.05.15 12:00:00,1490.00,-0.50,0.00,0.00,5.00\n"
-).encode("utf-8")
+    b"Ticket,Open Time,Type,Size,Item,Open Price,S / L,T / P,Close Time,Close Price,Commission,Taxes,Swap,Profit\n"
+    b"88001,2025.05.14 10:00:00,buy,0.10,EURUSD,1100.00,0.00,0.00,2025.05.14 11:00:00,1110.00,-0.50,0.00,0.00,10.00\n"
+    b"88002,2025.05.15 10:00:00,sell,0.10,GBPUSD,1500.00,0.00,0.00,2025.05.15 12:00:00,1490.00,-0.50,0.00,0.00,5.00\n"
+)
 
 
 @pytest.mark.asyncio

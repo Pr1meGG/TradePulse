@@ -142,7 +142,6 @@ async def test_import_batch_metadata_lifecycle(client: AsyncClient):
         files={"file": ("meta.csv", content, "text/csv")},
     )
     batch_id = preview.json()["data"]["batch_id"]
-    batch = preview.json()["data"]
     staged = (
         await client.get(f"/api/v1/imports/{batch_id}?account_id={account_id}")
     ).json()["data"]

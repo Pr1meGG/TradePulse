@@ -282,3 +282,31 @@ def test_comments_are_read_from_every_column_and_tidied():
     row = [None] * 5 + ["  long  radar ,  fomo ", time(2, 38), None, "1:2.5", "june ", "late"]
     assert _comments(row) == ["Long radar, fomo", "2:38", "Risk to reward 1:2.5", "Late"]
     assert _comments(row[:5]) == []
+
+
+def test_journal_dates_typed_as_text_are_read_not_inherited():
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    for row in [
+        ["DATE", "DAY", "P/L", "RESULT", "P/L IN Rs"],
+        [datetime(2025, 1, 6), "mon", "profit", "target", 500],
+        ["15/01/2025", None, "loss", "sl", -200],
+        ["20/01/2025", "mon", "loss", "sl", -100],
+        ["not a date", "tue", "loss", "sl", -50],
+        [9876543210123, "wed", "loss", "sl", -25],
+    ]:
+        sheet.append(row)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+
+    result = CustomJournalParser().parse(buffer.getvalue(), "journal.xlsx", "UTC")
+    rows = {c.row_number: c for c in result.candidates}
+
+    assert not result.errors
+    assert {n: rows[n].close_time.strftime("%Y-%m-%d") for n in (2, 3, 4)} == {
+        2: "2025-01-06",
+        3: "2025-01-15",
+        4: "2025-01-20",
+    }
+    assert not rows[5].is_valid  # unreadable text does not borrow the row above
+    assert not rows[6].is_valid  # an absurd day number neither crashes nor truncates

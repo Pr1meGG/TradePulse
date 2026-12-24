@@ -21,7 +21,6 @@ from app.analytics.breakdowns import BreakdownEngine, _resolve_tz
 from app.analytics.sessions import MarketSessionClassifier, resolve_account_timezone
 from app.models.trade import Trade
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

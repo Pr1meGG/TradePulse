@@ -116,8 +116,16 @@ class _JournalCalendar:
                 self.start_month(self.month % 12 + 1)
             try:
                 self.date = datetime(self.year, self.month, int(cell))
-            except ValueError:
+            except (ValueError, OverflowError):
                 return None
+        elif isinstance(cell, str) and cell.strip():
+            # A date typed as text. One that cannot be read leaves the row undated
+            # (so invalid) instead of quietly taking the date of the row above.
+            parsed = ValueNormalizer.parse_datetime(cell, "UTC", day_first=True)
+            if parsed is None:
+                return None
+            self.year, self.month = parsed.year, parsed.month
+            self.date = datetime(parsed.year, parsed.month, parsed.day)
         elif self.date and weekday is not None:
             self.date += timedelta(days=(weekday - self.date.weekday()) % 7)
             self.year, self.month = self.date.year, self.date.month
