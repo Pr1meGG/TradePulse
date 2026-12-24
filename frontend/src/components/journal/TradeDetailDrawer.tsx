@@ -23,6 +23,7 @@ import {
   toClockInput,
 } from '../../utils/formatters';
 import { HabitPicker } from '../habits/HabitPicker';
+import { useIsReadOnly } from '../session/useSession';
 import { isHabit } from '../habits/habits';
 import { ManualTradeFields } from './manualTradeForm';
 import {
@@ -354,6 +355,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
     dismissDisabled: isEditing || hasUnsavedReview,
   });
 
+  const isReadOnly = useIsReadOnly();
+
   const handleSaveAnnotations = () => {
     updateAnnotationMutation.mutate({
       notes: notes.trim() || null,
@@ -366,7 +369,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
   const saveOnLeaveRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     saveOnLeaveRef.current =
-      docked && hasUnsavedReview && !deleteTradeMutation.isSuccess && !updateAnnotationMutation.isPending
+      !isReadOnly && docked && hasUnsavedReview && !deleteTradeMutation.isSuccess && !updateAnnotationMutation.isPending
         ? handleSaveAnnotations
         : null;
   });
@@ -564,7 +567,7 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
                     <Icon className="size-5" aria-hidden="true" />
                   </button>
                 ))}
-              {trade?.source === 'MANUAL' && !isEditing && (
+              {trade?.source === 'MANUAL' && !isEditing && !isReadOnly && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -581,6 +584,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={isReadOnly}
+                title={isReadOnly ? 'The demo is read-only' : undefined}
                 onClick={() => setShowDeleteModal(true)}
                 aria-label="Delete trade"
                 leftIcon={<Trash2 className="size-4" aria-hidden="true" />}
@@ -873,7 +878,8 @@ export const TradeDetailDrawer: React.FC<TradeDetailDrawerProps> = ({
               variant="primary"
               onClick={handleSaveAnnotations}
               isLoading={updateAnnotationMutation.isPending}
-              disabled={!trade}
+              disabled={!trade || isReadOnly}
+              title={isReadOnly ? 'The demo is read-only' : undefined}
             >
               {updateAnnotationMutation.isPending ? 'Saving...' : 'Save review'}
             </Button>

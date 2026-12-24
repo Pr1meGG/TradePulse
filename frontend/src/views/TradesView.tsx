@@ -189,10 +189,15 @@ export const TradesView: React.FC<TradesViewProps> = ({
   // Step through the ledger from the open trade, turning the page at its ends.
   const [stepOnto, setStepOnto] = useState<'first' | 'last' | null>(null);
   useEffect(() => {
+    // A failed page load must not leave a pending step that fires on a later fetch.
+    if (stepOnto && isError) {
+      setStepOnto(null);
+      return;
+    }
     if (!stepOnto || isFetching || trades.length === 0) return;
     onSelectTrade((stepOnto === 'first' ? trades[0] : trades[trades.length - 1]).id);
     setStepOnto(null);
-  }, [stepOnto, isFetching, trades, onSelectTrade]);
+  }, [stepOnto, isFetching, isError, trades, onSelectTrade]);
 
   const position = trades.findIndex((trade) => trade.id === selectedTradeId);
   const stepTo = (by: 1 | -1) => {
@@ -224,6 +229,8 @@ export const TradesView: React.FC<TradesViewProps> = ({
       const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
       const target = event.target as HTMLElement;
       if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
+      // Stepping remounts the drawer, which would throw away an open edit.
+      if (isEditingRef.current) return;
       if (target.closest?.('input, textarea, select, form') || document.querySelector('[role="dialog"]')) return;
       event.preventDefault();
       stepRef.current(by)?.();

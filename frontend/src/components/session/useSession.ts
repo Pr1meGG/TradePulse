@@ -8,6 +8,11 @@ export function useSession(): Session | undefined {
   return useQuery<Session>({ queryKey: SESSION_KEY, enabled: false }).data;
 }
 
+/** The demo shows made-up trades and the server refuses every change. */
+export function useIsReadOnly(): boolean {
+  return useSession()?.mode === 'demo';
+}
+
 /** Forget everything that was loaded and show the sign-in form. */
 export function endSession(queryClient: QueryClient) {
   const session = queryClient.getQueryData<Session>(SESSION_KEY);

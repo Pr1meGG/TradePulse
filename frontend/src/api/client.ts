@@ -30,11 +30,23 @@ apiClient.interceptors.response.use(
   (response) => {
     return response;
   },
-  (error: AxiosError<APIResponse<unknown>>) => {
+  async (error: AxiosError<APIResponse<unknown>>) => {
+    // Blob downloads (CSV export) get JSON error bodies as a Blob; decode them so
+    // the error code and message reach the caller like any other request.
+    const raw: unknown = error.response?.data;
+    if (error.response && raw instanceof Blob && raw.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await raw.text());
+      } catch {
+        // Leave the body as-is; the generic message below still applies.
+      }
+    }
     const errorData = error.response?.data;
     const message = errorData?.error?.message || error.message || 'An unexpected error occurred';
     console.error(`[API Error] ${error.config?.url}:`, message, errorData?.error?.details);
-    if (errorData?.error?.code === 'SIGN_IN_REQUIRED') onSignedOut?.();
+    // A wrong password at sign-in is not a lost session.
+    const isSignIn = error.config?.url?.endsWith('/auth/login');
+    if (errorData?.error?.code === 'SIGN_IN_REQUIRED' && !isSignIn) onSignedOut?.();
     return Promise.reject(error);
   }
 );

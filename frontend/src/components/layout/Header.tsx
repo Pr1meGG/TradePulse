@@ -81,6 +81,8 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
             variant="primary"
             // A trade needs a book to go in, so the first press makes one.
             onClick={() => (selectedAccountId ? setAddTradeModalOpen(true) : setCreateAccountModalOpen(true))}
+            disabled={isDemo}
+            title={isDemo ? 'The demo is read-only' : undefined}
             leftIcon={<Plus className="size-4 shrink-0" aria-hidden="true" />}
             aria-label="Add Trade"
             className="shrink-0 whitespace-nowrap rounded-lg! px-3.5!"
